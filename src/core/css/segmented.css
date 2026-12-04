@@ -1,4 +1,5 @@
-.mm-seg { position: relative; display: flex; height: 32px; border-radius: 999px; background: var(--mm-tint); }
+.mm-seg:not(.mm-item) { position: relative; }
+.mm-seg { display: flex; height: 32px; border-radius: 999px; background: var(--mm-tint); }
 .mm-seg button { position: relative; z-index: 1; border: 0; background: none; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--mm-muted);
   border-radius: 999px; transition: color .2s ease-out; }
 .mm-seg button:hover { color: var(--mm-ink); }

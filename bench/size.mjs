@@ -10,10 +10,10 @@ const pkg = path.join(root, 'dist/vanilla/index.js');
 const SCENARIOS = [
   { name: 'core: createIsland with the basics (buttons, separator, search)', budget: 25,
     code: `import { createIsland, icons } from 'marmit'; createIsland({ items: [{ type: 'button', label: 'Undo', icon: icons.undo }, { type: 'search', id: 'q' }] });` },
-  { name: 'typical dock: + grid, menu, slider, segmented, switch', budget: 33,
+  { name: 'typical dock: + grid, menu, slider, segmented, switch', budget: 35,
     code: `import { createIsland, use, grid, menu, slider, segmented, toggleSwitch, icons } from 'marmit'; use(grid, menu, slider, segmented, toggleSwitch);
            createIsland({ items: [{ type: 'grid', label: 'Insert', icon: icons.plus, items: [{ label: 'Text', icon: icons.text }] }, { type: 'button', label: 'Undo', icon: icons.undo }, { type: 'menu', label: 'More', icon: icons.more, items: [] }] });` },
-  { name: 'everything: every control, detach and icon', budget: 66,
+  { name: 'everything: every control, detach and icon', budget: 69,
     code: `import { createIsland, use, icons, useIcons, detach, pill, segmented, toggleSwitch, slider, stepper, swatches, thumbs, field, status, avatars, progress, menu, select, grid, command, panel, color, fields, anchor, pad, transition, gradient, knobs } from 'marmit';
            use(pill, segmented, toggleSwitch, slider, stepper, swatches, thumbs, field, status, avatars, progress, menu, select, grid, command, panel, color, fields, anchor, pad, transition, gradient, knobs, detach); useIcons({ ...icons }); createIsland({ items: [] });` },
 ];

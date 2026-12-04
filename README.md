@@ -2,7 +2,7 @@
 
 A gooey, spring-driven floating toolbar. One black island carries any mix of controls, grows panels out of itself through a liquid neck, melts a search field open (a close droplet pinches off its end), dents under a press, bends when you pull it, and can be thrown at any edge of the screen to re-dock there.
 
-It works as an app's command dock, a canvas tool bar, a tiny menu bar, or a live control strip. The engine is plain DOM with no dependencies: about 24 kB gzipped with the bar's basics, styles included, and each control you register adds only its own code and styles (a typical dock is about 31 kB; everything, about 65 kB). React, Vue, Svelte, Solid and a web component are thin wrappers round the same core, packaged the way [DialKit](https://www.dialkit.dev/) is: one package, one subpath per stack.
+It works as an app's command dock, a canvas tool bar, a tiny menu bar, or a live control strip. The engine is plain DOM with no dependencies: about 24 kB gzipped with the bar's basics, styles included, and each control you register adds only its own code and styles (a typical dock is about 34 kB; everything, about 67 kB). React, Vue, Svelte, Solid and a web component are thin wrappers round the same core, packaged the way [DialKit](https://www.dialkit.dev/) is: one package, one subpath per stack.
 
 ```
 npm install marmit

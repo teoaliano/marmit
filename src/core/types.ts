@@ -436,6 +436,12 @@ export interface IslandOptions {
   stretchy?: boolean;
   /** Which way panels open in inline mode. Default: toward the larger free space. */
   panelDirection?: 'auto' | Side;
+  /**
+   * How a detached window wears its heading pills (the title on the left, the window buttons on the right):
+   * - `flush` (default): their outer edges line up with the window's sides
+   * - `out`: they reach a little past the sides, like ears
+   */
+  windowHead?: 'flush' | 'out';
   /** A tab to slide the bar off its edge and back (overlay/contained). */
   collapsible?: boolean;
   collapsed?: boolean;

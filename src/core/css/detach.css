@@ -48,9 +48,17 @@
 .mm-ph-r { height: 28px; display: flex; align-items: center; gap: 8px; margin-left: auto; padding: 0 3px 0 10px; }
 .mm-ph-r:has(> .mm-pacts:only-child) { padding: 0 3px; }
 .mm-ph.blobbed .mm-pacts { margin: 0; }
+/* a panel's own heading styles (transition's padding, its copy and paste buttons' margins) are for the plain heading:
+   the pill heading keeps its 28px box, so nothing pokes above the panel's top */
+.mm-pc-blob .mm-ph.blobbed { padding: 0; }
+.mm-ph.blobbed .mm-ph-r > * { margin-block: 0; }
 .mm-ph.blobbed > :nth-child(2) { margin-left: auto; }
 .mm-panel:has(> .mm-pc-blob.on) { background: transparent; border-radius: 0 !important; }
 .mm-win:has(> .mm-pc-blob) { background: transparent; box-shadow: none; }
+/* a window's heading pills reach the window's sides (past the panel's 10px padding); data-head="out" takes them a
+   little further, so they stand out past the sides like ears */
+.mm-win > .mm-pc-blob > .mm-ph.blobbed { margin-inline: -10px; }
+.mm[data-head=out] .mm-win > .mm-pc-blob > .mm-ph.blobbed { margin-inline: -16px; }
 .mm-win > .mm-pc-blob > .mm-pc-bg { filter: var(--mm-head-goo) drop-shadow(0 14px 30px var(--mm-shadow)) !important; }
 .mm-win.min .mm-pc-blob > .mm-pc-bg { display: block; }
 .mm-win.min .mm-pc-blob > .mm-pc-bg > .b { display: none; }

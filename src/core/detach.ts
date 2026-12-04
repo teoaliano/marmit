@@ -67,6 +67,7 @@ function make(host: DetachHost): Detacher {
       const box = (n: Node) => { if (n instanceof Element) return n.getBoundingClientRect(); const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect(); };
       let n: Node | null, rr: DOMRect | undefined;
       while ((n = w.nextNode())) { const b = box(n); if (b.width && b.height) { rr = b; break; } }   // skip hidden layers (a nested bar's filters)
+      if (c.pc!.parentElement?.classList.contains('mm-win')) { t.style.marginLeft = ''; return; }   // a window's pill sits on its edge (CSS)
       const tr = t.getBoundingClientRect(), hr = ph!.getBoundingClientRect(); if (!rr || !tr.width) return;
       const k = t.offsetWidth / tr.width;   // undo any scale the panel is drawn at
       // the pill keeps even padding round its text and shifts instead, so the text lands on the rows' text
@@ -90,12 +91,12 @@ function make(host: DetachHost): Detacher {
       if (below) c.pc!.append(ph!); else bg.after(ph!);
       lay(); return true;
     };
-    lay(); const ro = new ResizeObserver(lay); ro.observe(c.pc); ro.observe(right);
+    lay(); const ro = new ResizeObserver(lay); ro.observe(c.pc); ro.observe(ph); ro.observe(right);
     const tEl = ph.querySelector<HTMLElement>('.mm-ph-t'); if (tEl) ro.observe(tEl);   // it shows only in a window
     ph.addEventListener('pointerdown', e => dragFloat(c, e));
   }
   function syncLook() {
-    floatRoot.dataset.theme = root.dataset.theme;
+    floatRoot.dataset.theme = root.dataset.theme; floatRoot.dataset.head = root.dataset.head;
     for (const v of [...host.themeVars, '--mm-z']) { const x = root.style.getPropertyValue(v); if (x) floatRoot.style.setProperty(v, x); else floatRoot.style.removeProperty(v); }
   }
   function placeFloat(f: { win: HTMLElement; x: number; y: number }) {

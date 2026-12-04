@@ -3,3 +3,8 @@
   box-shadow: 0 1px 3px rgb(0 0 0 / .25); transition: transform .3s var(--mm-ease); }
 .mm-switch[aria-checked=true] { background: var(--mm-success); }
 .mm-switch[aria-checked=true]::after { transform: translateX(16px); }
+/* a switch built by the bar control: the knob rides springs (parts/squish.ts) through --kl, --kw and --ks */
+.mm-switch.sq::after { left: 0; width: var(--kw, 16px); border-radius: 999px; transition: none;
+  transform: translateX(var(--kl, 3px)) scaleY(var(--ks, 1)); }
+/* until JS places it (a switch built before it has a size), an on knob already rests on the right */
+.mm-switch.sq[aria-checked=true]::after { transform: translateX(var(--kl, 19px)) scaleY(var(--ks, 1)); }

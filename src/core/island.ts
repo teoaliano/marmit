@@ -1039,6 +1039,7 @@ export function createIsland(input: IslandOptions): IslandController {
   function applyLook() {
     const t = o.theme;
     root.dataset.theme = typeof t === 'string' ? t : 'dark';
+    root.dataset.head = o.windowHead === 'out' ? 'out' : 'flush';
     for (const v of Object.values(THEME_VARS)) root.style.removeProperty(v);
     if (t && typeof t === 'object') for (const [k, v] of Object.entries(t)) if (v && THEME_VARS[k as keyof Theme]) root.style.setProperty(THEME_VARS[k as keyof Theme], v);
     if (o.zIndex !== undefined) root.style.setProperty('--mm-z', String(o.zIndex)); else root.style.removeProperty('--mm-z');

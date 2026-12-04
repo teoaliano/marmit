@@ -1,8 +1,8 @@
 /* anchor control: a 3 × 3 dot grid on the bar that sets horizontal and vertical alignment in one click. The chosen
-   dot is a filled highlight that springs between cells and keeps its speed when retargeted mid-move. */
-import { Spring } from '../physics';
+   dot is a filled highlight that springs between cells, stretching as it goes, and can be dragged. */
 import type { AnchorValue, AnchorX, AnchorY } from '../types';
 import { h, head, trigger, type Build } from './dom';
+import { grab, rubber, squish } from './squish';
 
 export const ANCHOR_X: AnchorX[] = ['left', 'center', 'right'];
 export const ANCHOR_Y: AnchorY[] = ['top', 'center', 'bottom'];
@@ -25,8 +25,6 @@ export function anchorMove(v: AnchorValue, key: string): AnchorValue | null {
 export const anchorLabel = (x: AnchorX, y: AnchorY) =>
   x === 'center' && y === 'center' ? 'Center' : `${y[0].toUpperCase() + y.slice(1)} ${x}`;
 
-// critically damped spring with a 0.3 s visual duration (bounce 0): k = (2π / 0.3)², c = 2√k
-const K = (2 * Math.PI / 0.3) ** 2, C = 2 * Math.sqrt(K);
 /** sizes of the two grids: on the bar it fits a 32px item; in a panel it's big enough to aim at comfortably */
 const SIZES = { bar: { cell: 9, pad: 2.5, hl: 7 }, panel: { cell: 44, pad: 6, hl: 18 } };
 
@@ -48,27 +46,51 @@ function grid(kind: 'bar' | 'panel', label: () => string, value: () => AnchorVal
     e.preventDefault(); e.stopPropagation();
     cells[ANCHOR_Y.indexOf(n.y) * 3 + ANCHOR_X.indexOf(n.x)].focus(); pick(n);
   });
-  // the highlight follows a spring per axis; one rAF loop runs only while it moves
-  const sx = new Spring(S.cell, 0.01), sy = new Spring(S.cell, 0.01); let raf = 0, last = 0, placed = false;
-  const draw = () => { hl.style.transform = `translate(${sx.x.toFixed(2)}px,${sy.x.toFixed(2)}px)`; };
-  const tick = (t: number) => {
-    const dt = Math.min(1 / 30, (t - last) / 1000 || 1 / 60); last = t;
-    for (let i = 0; i < 4; i++) { sx.step(dt / 4, K, C); sy.step(dt / 4, K, C); }
-    if (sx.rest && sy.rest) { sx.snap(); sy.snap(); raf = 0; } else raf = requestAnimationFrame(tick);
-    draw();
+  /* the highlight rides springs (parts/squish.ts): it stretches toward where it's going and thins across that, with a
+     little overshoot. Grab it and drag; past the grid's edge it pulls out like rubber, and it lands on the nearest cell. */
+  const pos = (v: AnchorValue) => { const l = ANCHOR_X.indexOf(v.x) * S.cell, t = ANCHOR_Y.indexOf(v.y) * S.cell; return { l, r: l + S.hl, t, b: t + S.hl }; };
+  const sq = squish((m, _t, press) => {
+    // only a drag pulls it past the grid; a sprung move squishes against the edge instead
+    const lim = (x: number) => Math.max(0, Math.min(2 * S.cell + S.hl, x));
+    const n = el.classList.contains('mm-dragging') ? m : { l: lim(m.l), r: lim(m.r), t: lim(m.t), b: lim(m.b) };
+    const w = n.r - n.l, ht = n.b - n.t, sx = Math.max(0, w / S.hl - 1), sy = Math.max(0, ht / S.hl - 1);
+    const w2 = Math.max(S.hl * .55, w - S.hl * sy * .35), h2 = Math.max(S.hl * .55, ht - S.hl * sx * .35);
+    hl.style.width = w2.toFixed(2) + 'px'; hl.style.height = h2.toFixed(2) + 'px';
+    hl.style.transform = `translate(${(n.l + (w - w2) / 2).toFixed(2)}px,${(n.t + (ht - h2) / 2).toFixed(2)}px) scale(${press.toFixed(4)})`;
+  });
+  const MAX = 2 * S.cell, D = S.cell * .45;
+  const axis = (p: number): [number, number] => {
+    let lo = p, hi = p + S.hl;
+    if (lo < 0) { lo = rubber(lo, D); hi = Math.max(hi, S.hl * .7); }
+    if (lo > MAX) { hi = MAX + S.hl + rubber(lo - MAX, D); lo = Math.min(lo, MAX + S.hl * .3); }
+    return [lo, hi];
   };
+  let fx = 0, fy = 0, placed = false;
+  grab(el, {
+    start: e => {
+      const b = (e.target as Element).closest('.mm-anchor-cell');
+      if (!b || b.getAttribute('aria-checked') !== 'true') return false;
+      const t = pos(value()); fx = t.l; fy = t.t; sq.press(.8); return true;
+    },
+    move: (dx, dy) => { const [l, r] = axis(fx + dx), [t, b] = axis(fy + dy); sq.to({ l, r, t, b }); },
+    end: dragged => {
+      sq.press(1);
+      if (!dragged) return;
+      const n = sq.target, i = Math.round(Math.max(0, Math.min(MAX, (n.l + n.r - S.hl) / 2)) / S.cell), j = Math.round(Math.max(0, Math.min(MAX, (n.t + n.b - S.hl) / 2)) / S.cell);
+      const v = { x: ANCHOR_X[i], y: ANCHOR_Y[j] }, cur = value();
+      if (v.x !== cur.x || v.y !== cur.y) pick(v); else sq.to(pos(cur));
+    },
+  });
   return {
     el,
     apply() {
       const v = value();
       el.setAttribute('aria-label', label());
       cells.forEach(b => { const on = b.dataset.x === v.x && b.dataset.y === v.y; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; });
-      sx.t = ANCHOR_X.indexOf(v.x) * S.cell; sy.t = ANCHOR_Y.indexOf(v.y) * S.cell;
       // the first placement (and a detached element) jumps straight there
-      if (!placed || !el.isConnected) { placed = true; sx.snap(); sy.snap(); draw(); return; }
-      if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+      sq.to(pos(v), !placed || !el.isConnected); placed = true;
     },
-    destroy() { cancelAnimationFrame(raf); },
+    destroy() { sq.destroy(); },
   };
 }
 
@@ -91,14 +113,14 @@ export const anchor: Build = (c, ctx) => {
   /* display: 'panel': a trigger on the bar (its icon shows the choice) opening a big grid */
   if (c.cfg.display === 'panel') {
     const renderTrigger = trigger(c, ctx, undefined, () => glyph(val()));
-    let big: ReturnType<typeof grid> | null = null, readout: HTMLElement | null = null;
+    let big: ReturnType<typeof grid> | null = null;
     const paintIcon = () => { const ic = c.el.querySelector<HTMLElement>('.mm-ic'); if (ic && !c.cfg.icon) ic.innerHTML = glyph(val()); };
     c.render = () => { renderTrigger(); val(); paintIcon(); };
-    c.apply = () => { const v = val(); paintIcon(); big?.apply(); if (readout) readout.textContent = anchorLabel(v.x, v.y); };
+    c.apply = () => { paintIcon(); big?.apply(); };
     c.panel = {
       build(pc) {
-        big = grid('panel', label, val, set); readout = h('span', 'mm-anchor-out');
-        pc.replaceChildren(...[head(c.cfg.title, label(), readout)].filter(Boolean) as Node[], big.el);
+        big = grid('panel', label, val, set);
+        pc.replaceChildren(...[head(c.cfg.title, label())].filter(Boolean) as Node[], big.el);
         c.apply();
       },
       onOpen: pc => pc.querySelector<HTMLElement>('.mm-anchor-cell[aria-checked=true]'),
