@@ -1,0 +1,20 @@
+diff --git a/src/core/parts/anchor.ts b/src/core/parts/anchor.ts
+index 7b0c50e..adb87e8 100644
+--- a/src/core/parts/anchor.ts
++++ b/src/core/parts/anchor.ts
+@@ -53,10 +53,13 @@ function grid(kind: 'bar' | 'panel', label: () => string, value: () => AnchorVal
+     // only a drag pulls it past the grid; a sprung move squishes against the edge instead
+     const lim = (x: number) => Math.max(0, Math.min(2 * S.cell + S.hl, x));
+     const n = el.classList.contains('mm-dragging') ? m : { l: lim(m.l), r: lim(m.r), t: lim(m.t), b: lim(m.b) };
+-    const w = n.r - n.l, ht = n.b - n.t, sx = Math.max(0, w / S.hl - 1), sy = Math.max(0, ht / S.hl - 1);
++    const w0 = n.r - n.l, h0 = n.b - n.t;
++    // both axes stretched (or squeezed) at once is a diagonal move: take the shared part out so the dot keeps its size
++    const c = w0 > S.hl && h0 > S.hl ? Math.min(w0, h0) - S.hl : w0 < S.hl && h0 < S.hl ? Math.max(w0, h0) - S.hl : 0;
++    const w = w0 - c, ht = h0 - c, sx = Math.max(0, w / S.hl - 1), sy = Math.max(0, ht / S.hl - 1);
+     const w2 = Math.max(S.hl * .55, w - S.hl * sy * .35), h2 = Math.max(S.hl * .55, ht - S.hl * sx * .35);
+     hl.style.width = w2.toFixed(2) + 'px'; hl.style.height = h2.toFixed(2) + 'px';
+-    hl.style.transform = `translate(${(n.l + (w - w2) / 2).toFixed(2)}px,${(n.t + (ht - h2) / 2).toFixed(2)}px) scale(${press.toFixed(4)})`;
++    hl.style.transform = `translate(${(n.l + (w0 - w2) / 2).toFixed(2)}px,${(n.t + (h0 - h2) / 2).toFixed(2)}px) scale(${press.toFixed(4)})`;
+   });
+   const MAX = 2 * S.cell, D = S.cell * .45;
+   const axis = (p: number): [number, number] => {
