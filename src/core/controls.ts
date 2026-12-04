@@ -121,19 +121,19 @@ const segmented: Build = (c, ctx) => {
     el.replaceChildren(thumb, ...bs);
     if (c.value === undefined || !opts.some(o => o.value === c.value)) c.value = opts[0]?.value;
   };
-  // the first placement, and any made before the row has a size, jumps; later ones spring
+  // the first placement, and any made before the row has a size, jumps; later choices spring
   let laid = false;
-  const place = () => {
+  const place = (snap = false) => {
     const on = btns().find(b => b.dataset.v === c.value);
     if (!on || !on.offsetWidth) return;
-    sq.to(box(on), !laid || !el.isConnected); laid = true;
+    sq.to(box(on), snap || !laid || !el.isConnected); laid = true;
   };
-  // a row created hidden (offscreen, in a closed tab) is placed once it gets a size
-  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(place) : null;
+  // a row created hidden (offscreen, in a closed tab) is placed once it gets a size; a resize is not a choice, so it jumps
+  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => place(true)) : null;
   ro?.observe(el);
   c.apply = () => {
     btns().forEach(b => { const v = b.dataset.v === c.value; b.setAttribute('aria-checked', String(v)); b.tabIndex = v ? 0 : -1; });
-    place(); requestAnimationFrame(place);
+    place(); requestAnimationFrame(() => place());
   };
   c.destroy = () => { sq.destroy(); ro?.disconnect(); };
 };
@@ -182,13 +182,13 @@ const sw: Build = (c, ctx) => {
   // keyboard presses never pointerdown, so `held` stays false for them
   const blur = () => { if (held) { held = false; sq.to(rest()); } };
   window.addEventListener('blur', blur);
-  const place = () => { if (!b.offsetWidth) return; sq.to(rest(), !laid || !b.isConnected); laid = true; };
-  // a switch created hidden (offscreen, in a closed tab) is placed once it gets a size
-  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(place) : null;
+  const place = (snap = false) => { if (!b.offsetWidth) return; sq.to(rest(), snap || !laid || !b.isConnected); laid = true; };
+  // a switch created hidden (offscreen, in a closed tab) is placed once it gets a size; a resize is not a flip, so it jumps
+  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => place(true)) : null;
   ro?.observe(b);
   c.apply = () => {
     b.setAttribute('aria-checked', String(!!c.value));
-    place(); requestAnimationFrame(place);
+    place(); requestAnimationFrame(() => place());
   };
   c.destroy = () => { sq.destroy(); ro?.disconnect(); window.removeEventListener('blur', blur); };
 };

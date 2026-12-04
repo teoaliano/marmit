@@ -35,6 +35,24 @@ describe('sprung marks built before they have a size', () => {
     expect(knob.style.getPropertyValue('--kl')).toBe('21.00px');
   });
 
+  it('a resize after the first placement moves the thumb and the knob straight there, without a spring', () => {
+    vi.stubGlobal('ResizeObserver', FakeRO);
+    const host = document.createElement('div'); document.body.append(host);
+    const isl = createIsland({ mode: 'inline', container: host, items: [
+      { type: 'segmented', id: 'range', options: ['Day', 'Week'], value: 'Week' },
+      { type: 'switch', id: 'snap', value: true },
+    ] });
+    const thumb = isl.el.querySelector<HTMLElement>('.mm-seg-thumb')!, knob = isl.el.querySelector<HTMLElement>('.mm-switch')!;
+    lay(40, 22); resized();
+    expect(thumb.style.width).toBe('40px');
+
+    vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockReturnValue(10);
+    lay(50, 24); resized();
+    expect(thumb.style.width).toBe('50px');
+    expect(thumb.style.transform).toContain('translateX(10.00px)');
+    expect(knob.style.getPropertyValue('--kl')).toBe('29.00px');
+  });
+
   it('a destroyed switch lets go of its window listener', () => {
     const add = vi.spyOn(window, 'addEventListener'), remove = vi.spyOn(window, 'removeEventListener');
     const host = document.createElement('div'); document.body.append(host);
