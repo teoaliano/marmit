@@ -70,21 +70,24 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, a
  *  goes dark on the bar for a moment before it comes back. Call once per row; it follows the row's buttons. */
 export function segLit(seg: HTMLElement, thumb: HTMLElement) {
   const lit = h('div', 'mm-seg-lit', { 'aria-hidden': 'true' });
-  let placed = false;
+  let placed = false, height = 0;
   const btns = () => [...seg.querySelectorAll<HTMLElement>(':scope > button')];
   const copy = () => lit.replaceChildren(...btns().map(b => { const s = h('span'); s.innerHTML = b.innerHTML; return s; }));
   // each copy sits exactly on its button, whatever sizes the row gives them (some rows stretch them equal)
-  const align = () => btns().forEach((b, i) => {
-    const s = lit.children[i] as HTMLElement | undefined; if (!s) return;
-    const cs = getComputedStyle(b);
-    s.style.cssText = `left:${b.offsetLeft}px;width:${b.offsetWidth}px;justify-content:${cs.justifyContent};padding:0 ${cs.paddingRight} 0 ${cs.paddingLeft};font:${cs.font};letter-spacing:${cs.letterSpacing}`;
-  });
+  // (when the row's labels or size change, not on every frame of a moving thumb)
+  const align = () => {
+    btns().forEach((b, i) => {
+      const s = lit.children[i] as HTMLElement | undefined; if (!s) return;
+      const cs = getComputedStyle(b);
+      s.style.cssText = `left:${b.offsetLeft}px;width:${b.offsetWidth}px;justify-content:${cs.justifyContent};padding:0 ${cs.paddingRight} 0 ${cs.paddingLeft};font:${cs.font};letter-spacing:${cs.letterSpacing}`;
+    });
+    height = seg.clientHeight;
+  };
   const clip = () => {
-    align();
     const w = parseFloat(thumb.style.width), x = parseFloat(/translateX\(([-\d.]+)px\)/.exec(thumb.style.transform)?.[1] ?? 'NaN');
     if (!(w >= 0) || !Number.isFinite(x)) return;
     // a thumb squashed with scaleY (the sprung segmented control) clips the copy to the same height
-    const sy = parseFloat(/scaleY\(([-\d.]+)\)/.exec(thumb.style.transform)?.[1] ?? '1'), y = (1 - sy) * seg.clientHeight / 2;
+    const sy = parseFloat(/scaleY\(([-\d.]+)\)/.exec(thumb.style.transform)?.[1] ?? '1'), y = (1 - sy) * height / 2;
     const v = `inset(${y}px calc(100% - ${x + w}px) ${y}px ${x}px round 999px)`;
     if (!placed) { lit.style.transition = 'none'; lit.style.clipPath = v; void lit.offsetWidth; lit.style.transition = ''; placed = true; }
     // a thumb moved without a transition (snapped, or driven frame by frame) is followed the same way
@@ -94,10 +97,10 @@ export function segLit(seg: HTMLElement, thumb: HTMLElement) {
   new MutationObserver(clip).observe(thumb, { attributes: true, attributeFilter: ['style'] });
   new MutationObserver(rs => {
     if (rs.every(r => [...r.addedNodes, ...r.removedNodes].every(n => n === lit))) return;   // our own re-append
-    copy(); if (seg.lastChild !== lit) seg.append(lit);
+    copy(); align(); if (seg.lastChild !== lit) seg.append(lit);
   }).observe(seg, { childList: true });
   new ResizeObserver(() => { align(); clip(); }).observe(seg);   // laid out late (a panel opening) or resized
-  copy(); seg.append(lit); clip();
+  copy(); seg.append(lit); align(); clip();
   return lit;
 }
 
