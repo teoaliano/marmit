@@ -64,6 +64,44 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, a
   el.append(...kids);
   return el;
 }
+/** A segmented row's chosen colour, done as a copy of its labels clipped to the thumb: whatever moves the thumb (its
+ *  inline width and translateX) moves the clip in the same frame, with the same duration and curve, so the text turns
+ *  over exactly where the thumb is. Without it each label fades its colour on its own clock, and the one being left
+ *  goes dark on the bar for a moment before it comes back. Call once per row; it follows the row's buttons. */
+export function segLit(seg: HTMLElement, thumb: HTMLElement) {
+  const lit = h('div', 'mm-seg-lit', { 'aria-hidden': 'true' });
+  let placed = false;
+  const btns = () => [...seg.querySelectorAll<HTMLElement>(':scope > button')];
+  const copy = () => lit.replaceChildren(...btns().map(b => { const s = h('span'); s.innerHTML = b.innerHTML; return s; }));
+  // each copy sits exactly on its button, whatever sizes the row gives them (some rows stretch them equal)
+  const align = () => btns().forEach((b, i) => {
+    const s = lit.children[i] as HTMLElement | undefined; if (!s) return;
+    const cs = getComputedStyle(b);
+    s.style.cssText = `left:${b.offsetLeft}px;width:${b.offsetWidth}px;justify-content:${cs.justifyContent};padding:0 ${cs.paddingRight} 0 ${cs.paddingLeft};font:${cs.font};letter-spacing:${cs.letterSpacing}`;
+  });
+  const clip = () => {
+    align();
+    const w = parseFloat(thumb.style.width), x = parseFloat(/translateX\(([-\d.]+)px\)/.exec(thumb.style.transform)?.[1] ?? 'NaN');
+    if (!(w >= 0) || !Number.isFinite(x)) return;
+    const v = `inset(0 calc(100% - ${x + w}px) 0 ${x}px round 999px)`;
+    if (!placed || thumb.style.transition === 'none') { lit.style.transition = 'none'; lit.style.clipPath = v; void lit.offsetWidth; lit.style.transition = ''; placed = true; }
+    else lit.style.clipPath = v;
+  };
+  new MutationObserver(clip).observe(thumb, { attributes: true, attributeFilter: ['style'] });
+  new MutationObserver(rs => {
+    if (rs.every(r => [...r.addedNodes, ...r.removedNodes].every(n => n === lit))) return;   // our own re-append
+    copy(); if (seg.lastChild !== lit) seg.append(lit);
+  }).observe(seg, { childList: true });
+  new ResizeObserver(() => { align(); clip(); }).observe(seg);   // laid out late (a panel opening) or resized
+  copy(); seg.append(lit); clip();
+  return lit;
+}
+
+/** marks an element as explaining itself: a panel it sits in shows `tip` (headed by `name`) beside the panel on hover */
+export const markTip = (el: HTMLElement, tip: unknown, name?: unknown) => {
+  if (typeof tip === 'string' && tip) { el.dataset.mmTip = tip; if (typeof name === 'string' && name) el.dataset.mmTipLabel = name; else delete el.dataset.mmTipLabel; }
+  else { delete el.dataset.mmTip; delete el.dataset.mmTipLabel; }
+};
 export const ic = (name: string) => { const s = h('span', 'mm-ic'); s.innerHTML = icons[name]; return s; };
 export const opt = (o: OptionInput): Option => typeof o === 'string' ? { value: o, label: o } : { ...o, label: o.label ?? o.value };
 

@@ -2,7 +2,7 @@
    numbers and an intensity dial), Time (a spring by feel) and Physics (a spring by stiffness, damping and mass), a
    duration, named presets you can save to, and copy / paste between transitions. The maths lives in transition-math. */
 import type { Transition, TransitionMode } from '../types';
-import { arrows, h, head, ic, trigger, type Build } from './dom';
+import { arrows, h, head, ic, segLit, trigger, type Build } from './dom';
 import { clickToType, decimals, scrub, snapGrid, stepKey, withUnit } from './num';
 import {
   DEFAULTS, MODES, MODE_LABEL, builtIns, durationOf, fit, intensity, keyNudge, matches, modeOf, nextCustomName, normalize,
@@ -175,6 +175,7 @@ export const transition: Build = (c, ctx) => {
 
       /* ---- mode tabs ---- */
       const seg = h('div', 'mm-seg mm-tr-seg', { role: 'radiogroup', 'aria-label': 'Transition type' }), segThumb = h('i', 'mm-seg-thumb', { 'aria-hidden': 'true' });
+      segLit(seg, segThumb);
       seg.append(segThumb, ...MODES.map(m => {
         const b = h('button', '', { type: 'button', role: 'radio', 'data-v': m }, MODE_LABEL[m]);
         b.addEventListener('click', () => { const cur = mode(); if (cur === m) return; last[cur] = val(); set(last[m] ?? DEFAULTS[m]); });
@@ -341,7 +342,7 @@ export const transition: Build = (c, ctx) => {
       pHead.append(h('span', 'mm-rl', {}, 'Presets'), pName, pChev);
       const pBody = h('div', 'mm-tr-pb'); pBody.hidden = true;
       const tabs = h('div', 'mm-seg mm-tr-seg mm-tr-tabs', { role: 'radiogroup', 'aria-label': 'Preset source' }), tabThumb = h('i', 'mm-seg-thumb', { 'aria-hidden': 'true' });
-      let tab: 'defaults' | 'custom' = 'defaults';
+      let tab: 'defaults' | 'custom' = 'defaults'; segLit(tabs, tabThumb);
       tabs.append(tabThumb, ...(['defaults', 'custom'] as const).map(t => {
         const b = h('button', '', { type: 'button', role: 'radio', 'data-v': t }, t === 'defaults' ? 'Defaults' : 'Custom');
         b.addEventListener('click', () => { if (tab !== t) { tab = t; renderList(); } });

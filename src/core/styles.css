@@ -84,7 +84,12 @@ html.mm-grabbing, html.mm-grabbing * { cursor: grabbing !important; user-select:
 .mm-seg button { position: relative; z-index: 1; border: 0; background: none; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--mm-muted);
   border-radius: 999px; transition: color .2s ease-out; }
 .mm-seg button:hover { color: var(--mm-ink); }
-.mm-seg button[aria-checked=true] { color: var(--mm-on-accent); }
+/* the chosen colour lives on .mm-seg-lit, a copy of the labels clipped to the thumb (same duration and curve), so
+   the checked button itself keeps the resting colour underneath */
+.mm-seg-lit { position: absolute; inset: 0; z-index: 2; pointer-events: none; color: var(--mm-on-accent);
+  clip-path: inset(0 100% 0 0 round 999px); transition: clip-path .3s var(--mm-ease); }
+.mm-seg-lit > span { position: absolute; top: 0; bottom: 0; box-sizing: border-box; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.mm-seg-lit .mm-ic { width: 14px; height: 14px; }
 .mm-seg button .mm-ic { width: 14px; height: 14px; }
 .mm-seg-thumb { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 999px; background: var(--mm-accent); transition: transform .3s var(--mm-ease), width .3s var(--mm-ease); }
 
@@ -218,6 +223,10 @@ html.mm-grabbing, html.mm-grabbing * { cursor: grabbing !important; user-select:
 .mm-ph:has(.mm-pacts) { align-items: center; }
 /* detached windows: a layer above every island; each window is a panel that floats on its own */
 .mm.mm-floats { z-index: calc(var(--mm-z, 2147483000) + 1); }
+/* a panel control's tooltip, beside the panel (above floating windows too); its label leads in the ink colour */
+.mm.mm-tips { z-index: calc(var(--mm-z, 2147483000) + 2); }
+.mm-ptip { max-width: 220px; padding: 7px 10px; border-radius: 10px; color: var(--mm-muted); }
+.mm-ptip b { display: block; margin-bottom: 2px; color: var(--mm-ink); font-weight: 600; }
 .mm-win { position: absolute; left: 0; top: 0; pointer-events: auto; background: var(--mm-bar); border-radius: 18px;
   box-shadow: 0 14px 36px var(--mm-shadow); }
 /* detaching: it is already where the panel was, fully drawn; it lifts off (up a little, a touch bigger, a deeper
@@ -238,15 +247,21 @@ html.mm-grabbing, html.mm-grabbing * { cursor: grabbing !important; user-select:
 /* a trigger whose panel floats in its own window keeps the open look: its menu is still out, just elsewhere */
 .mm-btn.mm-detached, .mm-pill.mm-detached { background: var(--mm-tint-2); opacity: 1; }
 
-/* blob heading: the title and the buttons are pills centred on the panel's top edge, half outside it, melted into the
+/* blob heading: the title and the buttons are pills on the panel's top edge, mostly outside it (see HEAD_OUT), melted into the
    body by a tight goo drawn behind the content (.mm-pc-bg). The panel box itself is then transparent. */
 .mm-pc { isolation: isolate; }
 .mm-pc.mm-pc-blob { padding-top: 0; }
+.mm-panel .mm-pc.mm-pc-blob.below { padding-top: 10px; padding-bottom: 0; }
+.mm-panel .mm-pc-blob.below > .mm-ph.blobbed { margin: 2px 0 0; }
 .mm-pc-bg { position: absolute; inset: 0; z-index: -1; pointer-events: none; filter: var(--mm-head-goo); }
 .mm-pc-bg > i { position: absolute; background: var(--mm-bar); border-radius: 999px; }
 .mm-pc-bg > .b { left: 0; right: 0; bottom: 0; border-radius: 18px; }
-.mm-ph.blobbed { height: 28px; padding: 0; margin: 0 -6px 8px; align-items: center; gap: 8px; }
+.mm-ph.blobbed { height: 28px; padding: 0; margin: 0 0 2px; align-items: center; gap: 8px; }
+/* the pills sit flush with the content edges; the title pill is shifted in JS (its margin) so its text starts where
+   the first row's content does, keeping even padding on both sides of the text */
 .mm-ph-t { height: 28px; display: inline-flex; align-items: center; padding: 0 12px; white-space: nowrap; }
+/* attached to the bar the panel has no title pill, only its buttons on the right, so the neck has the rest of the top edge */
+.mm-panel .mm-ph.blobbed > .mm-ph-t { display: none; }
 .mm-ph-r { height: 28px; display: flex; align-items: center; gap: 8px; margin-left: auto; padding: 0 3px 0 10px; }
 .mm-ph-r:has(> .mm-pacts:only-child) { padding: 0 3px; }
 .mm-ph.blobbed .mm-pacts { margin: 0; }

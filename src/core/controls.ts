@@ -2,7 +2,7 @@
    bar by the engine) and, for panel triggers, builds the panel's content on demand. */
 import { clamp } from './physics';
 import type { IslandItem, IslandItemType, MenuEntry, OptionInput } from './types';
-import { arrows, h, head, ic, opt, signature, trigger, type Build, type Ctl, type Ctx } from './parts/dom';
+import { arrows, h, head, ic, opt, segLit, signature, trigger, type Build, type Ctl, type Ctx } from './parts/dom';
 import { fields } from './parts/fields';
 import { anchor } from './parts/anchor';
 import { pad } from './parts/pad';
@@ -64,25 +64,31 @@ const label: Build = c => {
 
 const segmented: Build = (c, ctx) => {
   const el = h('div', 'mm-seg', { role: 'radiogroup' }), thumb = h('i', 'mm-seg-thumb', { 'aria-hidden': 'true' });
+  segLit(el, thumb);
   c.el = el; c.follow = true; c.hasValue = true;
   arrows(el, 'button', b => b.click());
   c.render = () => {
     ctx.dropSlots(c.key + '/');
     el.setAttribute('aria-label', c.cfg.label ?? 'Options');
     const opts = (c.cfg.options as OptionInput[]).map(opt);
-    el.replaceChildren(thumb, ...opts.map((o, i) => {
+    const btns = opts.map((o, i) => {
       const b = h('button', '', { type: 'button', role: 'radio', 'data-v': o.value });
       if (o.icon) { const s = h('span', 'mm-ic'); ctx.slot(`${c.key}/opt/${i}/icon`, o.icon, s); b.append(s); }
       if (o.label && !(o.icon && o.label === o.value && c.cfg.iconOnly)) b.append(o.label);
       b.addEventListener('click', () => { if (c.value !== o.value) { c.value = o.value; c.apply(); ctx.emit(c, c.value); } });
       return b;
-    }));
+    });
+    el.replaceChildren(thumb, ...btns);
     if (c.value === undefined || !opts.some(o => o.value === c.value)) c.value = opts[0]?.value;
   };
   c.apply = () => {
     let on: HTMLElement | null = null;
     el.querySelectorAll<HTMLElement>('button').forEach(b => { const v = b.dataset.v === c.value; b.setAttribute('aria-checked', String(v)); b.tabIndex = v ? 0 : -1; if (v) on = b; });
-    const place = () => { if (on) { thumb.style.width = on.offsetWidth + 'px'; thumb.style.transform = `translateX(${on.offsetLeft}px)`; } };
+    const place = () => {
+      if (!on) return;
+      const x = on.offsetLeft, w = on.offsetWidth;
+      thumb.style.width = w + 'px'; thumb.style.transform = `translateX(${x}px)`;
+    };
     place(); requestAnimationFrame(place);
   };
 };

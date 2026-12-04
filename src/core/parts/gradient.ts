@@ -3,7 +3,7 @@
    part); the value keeps a plain angle instead of the fork's handle geometry. */
 import type { GradientShape, GradientStop, GradientValue } from '../types';
 import { clamp } from '../physics';
-import { arrows, h, head, ic, trigger, type Build } from './dom';
+import { arrows, h, head, ic, segLit, trigger, type Build } from './dom';
 import { clickToType, scrub, stepKey } from './num';
 
 /* ---------- pure maths (exported for tests) ---------- */
@@ -384,7 +384,7 @@ export const gradient: Build = (c, ctx) => {
           b.addEventListener('click', () => { if (shape !== s) { shape = s; commit(); } });
           return b;
         }));
-      arrows(seg, 'button', b => b.click());
+      arrows(seg, 'button', b => b.click()); segLit(seg, thumb);
       const flip = h('button', 'mm-gbtn', { type: 'button', 'aria-label': 'Flip', title: 'Flip' }, flipIcon());
       flip.addEventListener('click', () => { list = flipStops(list); commit(); });
       const rot = h('button', 'mm-gbtn', { type: 'button', 'aria-label': 'Rotate 90°', title: 'Rotate 90°' }, rotIcon());

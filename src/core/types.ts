@@ -15,7 +15,9 @@ export type OptionInput = string | Option;
 interface Base {
   /** Stable key. Required to read or set the item's value through the controller; recommended everywhere. */
   id?: string;
-  /** Shown after a short hover. Defaults to `label` for icon-only items. */
+  /** Explains the control, shown after a short hover (or on keyboard focus). On the bar it appears beside the bar; on
+      a control inside a panel, including an island nested in one, it appears beside the panel, level with the
+      control, headed by its label. Defaults to `label` for icon-only bar items; `false` turns it off. */
   tooltip?: string | false;
   disabled?: boolean;
   hidden?: boolean;
@@ -349,7 +351,7 @@ export interface GradientItem extends TriggerBase {
 }
 
 /** One knob in a knobs panel: the slider's knob options. */
-export interface KnobSpec { id: string; label?: string; min?: number; max?: number; step?: number; value?: number; unit?: string; format?: (value: number) => string; editable?: boolean }
+export interface KnobSpec { id: string; label?: string; /** Explains this knob, shown beside the panel on hover. */ tooltip?: string; min?: number; max?: number; step?: number; value?: number; unit?: string; format?: (value: number) => string; editable?: boolean }
 /** A trigger whose panel holds a grid of stacked knobs (label above, knob, value below), like an Ableton device.
     Value: `{ [knob id]: number }`. Each knob drags up/right to turn up, Shift is finer, a double press resets. */
 export interface KnobsItem extends TriggerBase {
@@ -406,7 +408,7 @@ export interface Physics {
   dropletGap: number;
   /** search: thickness of the neck holding the droplet (12); 0 lets it float free */
   string: number;
-  /** panel: gap between bar and panel (14); the neck spans it. Never less than 2 × blur, or the goo smudges the gap */
+  /** panel: gap between bar and panel (10); the neck spans it. Never less than 1.4 × blur, or the goo smudges the gap */
   panelGap: number;
   /** panel: thickness of the neck joining panel and bar (26) */
   neck: number;

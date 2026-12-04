@@ -149,7 +149,7 @@
     sec.append(el('h3', '', 'Metrics'), el('div', 'kv', `
       <span>bar height</span><b>40px</b><span>item height</span><b>32px — every control is a 32px item</b>
       <span>bar inset</span><b>4px on all four sides (item to bar edge)</b><span>item gap</span><b>4px</b>
-      <span>separator</span><b>9.5px slot, 1px line</b><span>panel gap</span><b>14px (≥ 2 × blur)</b>
+      <span>separator</span><b>9.5px slot, 1px line</b><span>panel gap</span><b>10px (≥ 1.4 × blur)</b>
       <span>panel radius</span><b>18px</b><span>type</span><b>500 13px system UI; values tabular</b>
       <span>ease (CSS)</span><b>cubic-bezier(.32, .72, 0, 1)</b><span>spring</span><b>stiffness ${Marmit.DEFAULT_PHYSICS.stiffness}, damping ${Marmit.DEFAULT_PHYSICS.damping}</b>`));
     sec.append(el('h3', '', 'Physics defaults'));
@@ -167,7 +167,7 @@
   /* ---------- page ---------- */
   function addToc(groupTitle, links) {
     toc.append(el('div', 'grp', groupTitle));
-    for (const [id, title, code] of links) { const a = el('a', '', `${title}${code ? `<small>${code}</small>` : ''}`); a.href = '#' + id; toc.append(a); }
+    for (const [id, title] of links) { const a = el('a', '', title); a.href = '#' + id; toc.append(a); }
   }
   function head(id, title, desc) { const h = el('h2', 'grp-head', title); h.id = id; main.append(h, el('p', '', desc ?? '')); }
 

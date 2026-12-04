@@ -149,7 +149,7 @@ No bundler: load `node_modules/marmit/dist/vanilla/browser.global.js` with a `<s
 
 ## Items
 
-Every item takes `id`, `tooltip` (string or `false`), `disabled` and `hidden`. Give an item an `id` to read or set its value; ids also keep elements and focus stable across updates.
+Every item takes `id`, `tooltip` (string or `false`), `disabled` and `hidden`. A `tooltip` explains the control on hover or keyboard focus: beside the bar for a bar item, and beside the panel, level with the control and headed by its label, for anything inside a panel (each knob of a `knobs` panel takes its own `tooltip`). Give an item an `id` to read or set its value; ids also keep elements and focus stable across updates.
 
 **On the bar**
 
@@ -254,7 +254,7 @@ Every dial from the motion study is a `physics` option:
 | `reach`, `pullBend` | `32`, `0.4` | taffy pull: how far it gives, how much the middle bows |
 | `arc`, `corner`, `lift` | `0.25`, `40`, `0.15` | re-dock routes: the arc between sides, slide radius round a corner, swing bow |
 | `dropletGap`, `string` | `14`, `12` | search: the close droplet's gap, and its neck thickness (`0` floats free) |
-| `panelGap`, `neck` | `14`, `26` | the panel's gap to the bar (at least 2 × `blur`), and the neck's thickness |
+| `panelGap`, `neck` | `10`, `26` | the panel's gap to the bar (at least 1.4 × `blur`), and the neck's thickness |
 
 There is one shared `requestAnimationFrame` loop for every island, and it runs only while something moves. The goo filter only switches on while something is melting, sized to just that area. With `prefers-reduced-motion`, every spring snaps to its target.
 

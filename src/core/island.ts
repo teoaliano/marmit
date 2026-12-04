@@ -4,19 +4,23 @@
 import { addSystem, clamp, crit, dip, isReduced, kick, outline, removeSystem, Spring, spineAt, spineHit, Stick, type Walls } from './physics';
 import { along, angAt, horiz, makeRoute, RN, slope, type Route, type RouteEnv } from './routes';
 import { createControl, h, isNative, itemKey, updateControl, type Ctl, type Ctx } from './controls';
-import { head } from './parts/dom';
+import { head, markTip } from './parts/dom';
 import { icons, stringSlot } from './icons';
 import { injectStyles, releaseStyles } from './styles';
 import type { IslandController, IslandItem, IslandOptions, Physics, Side, Slot, Theme, VisibleWhen } from './types';
 
 const H = 40, P = 4, G = 4, B = 32, N = 9;
-/** half the height of a panel's blob heading: the body starts this far below the panel's top */
-const HEAD_HALF = 14;
+/** how far a panel's blob heading (28px pills) pokes out above the body: 20 outside, 8 inside, so with the 2px gap
+ *  under the heading the content sits the panel's 10px padding below the body's edge, like every other side */
+const HEAD_OUT = 20;
+/** a blob panel's heading flip: attached and opening downward, its pills go to the far (bottom) edge, leaving the near
+ *  edge to the neck. Returns whether it changed. */
+const headFlips = new WeakMap<HTMLElement, (below: boolean) => boolean>();
 const INF: Walls = [-1e9, -1e9, 1e9, 1e9];
 
 export const DEFAULT_PHYSICS: Physics = {
   stiffness: 410, damping: 36.5, blur: 7, stretch: 0, dent: 2.5, dentWidth: 16, bend: .3, reach: 32, pullBend: .4,
-  arc: .25, corner: 40, lift: .15, dropletGap: 14, string: 12, panelGap: 14, neck: 26,
+  arc: .25, corner: 40, lift: .15, dropletGap: 14, string: 12, panelGap: 10, neck: 26,
 };
 const THEME_VARS: Record<keyof Theme, string> = {
   bar: '--mm-bar', ink: '--mm-ink', accent: '--mm-accent', onAccent: '--mm-on-accent', success: '--mm-success',
@@ -41,7 +45,9 @@ export function createIsland(input: IslandOptions): IslandController {
   /* ---------------- DOM ---------------- */
   const gid = `mm-goo-${++seq}`;
   const root = h('div', 'mm', { 'data-mode': mode, role: 'toolbar' });
-  const defs = h('div'); defs.innerHTML = `<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><filter id="${gid}" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="7"/><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -10"/></filter><filter id="${gid}-h" x="-10%" y="-30%" width="120%" height="160%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="3.5"/><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -11"/></filter></svg>`;
+  // the goo: blur, then cut alpha at 0.6 (opaque by 0.65). Cutting above the 0.5 midpoint keeps two shapes close
+  // together (a panel 10px off the bar) from filling the gap between them with a half-transparent strip.
+  const defs = h('div'); defs.innerHTML = `<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><filter id="${gid}" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="7"/><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -12"/></filter><filter id="${gid}-h" x="-10%" y="-30%" width="120%" height="160%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="3.5"/><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -11"/></filter></svg>`;
   const filterSvg = defs.firstElementChild as SVGSVGElement, blurEl = filterSvg.querySelector('feGaussianBlur')!;
   const goo = h('div', 'mm-goo', { 'aria-hidden': 'true' });
   goo.innerHTML = '<svg><path/></svg>';
@@ -166,6 +172,8 @@ export function createIsland(input: IslandOptions): IslandController {
     c.el.classList.toggle('disabled', !!c.cfg.disabled);
     if (c.el instanceof HTMLButtonElement) c.el.disabled = !!c.cfg.disabled;
     if (c.cfg.disabled) c.el.setAttribute('aria-disabled', 'true'); else c.el.removeAttribute('aria-disabled');
+    // the tooltip rides on the element too: inside a panel (an island nested in one included) the panel shows it
+    markTip(c.el, c.cfg.tooltip, c.cfg.label);
   }
   function setup(c: Ctl) {
     byEl.set(c.el, c); c.el.dataset.mmKey = c.key;
@@ -335,9 +343,9 @@ export function createIsland(input: IslandOptions): IslandController {
       const breadth = H_ ? pcw : pch, depth = H_ ? pch : pcw, [x0, y0, x1, y1] = bounds(), lo = H_ ? x0 : y0, hi = H_ ? x1 : y1;
       const barT = H_ ? bar.cx : bar.cy, want = barT + (At - barT) * .5, a = lo + breadth / 2 + 12, b = hi - breadth / 2 - 12;
       PT.t = a <= b ? clamp(want, a, b) : (lo + hi) / 2;
-      // never closer than twice the blur: nearer than that, the goo half-bridges the bar's and panel's parallel edges
+      // never closer than 1.4 × the blur: nearer than that, even the raised goo threshold half-bridges the parallel edges
       // and leaves a soft smudge along the gap
-      PE.t = An + pSign * (H / 2 + Math.max(ph.panelGap, ph.blur * 2)); PB.t = breadth; PD.t = depth; NX.t = At;
+      PE.t = An + pSign * (H / 2 + Math.max(ph.panelGap, ph.blur * 1.4)); PB.t = breadth; PD.t = depth; NX.t = At;
     } else { PT.t = At; PE.t = An - pSign * B / 2; PB.t = B; PD.t = B; NX.t = At; }
   }
   function measurePanel() { if (openC?.pc) { pcw = openC.pc.offsetWidth; pch = openC.pc.offsetHeight; } }
@@ -367,6 +375,7 @@ export function createIsland(input: IslandOptions): IslandController {
     kick();
   }
   function closePanel(focusTrigger = false) {
+    hidePTip();
     if (!openC) return;
     const c = openC, hadFocus = panelEl.contains(document.activeElement);
     openC = null; hoverC = null; clearTimeout(hoverT);
@@ -412,25 +421,48 @@ export function createIsland(input: IslandOptions): IslandController {
     const acts = h('div', 'mm-pacts');
     acts.append(ib('detach', 'Detach panel', 'dk', () => detach(c)), ib('minus', 'Minimise', 'fl', () => minimise(c)),
       ib('dock', 'Dock back', 'fl', () => dock(c, true)), ib('close', 'Close', 'fl', () => dock(c, false)));
-    // the heading becomes two blobs on the panel's top edge, half outside it: the title on the left, everything else
+    // the heading becomes two blobs poking out above the panel's top edge: the title on the left, everything else
     // (a readout, the panel's own buttons, the window buttons) on the right
     const [title, ...rest] = [...ph.childNodes], right = h('div', 'mm-ph-r');
     right.append(...rest, acts);
     if (title instanceof HTMLElement) title.classList.add('mm-ph-t'); else ph.prepend(h('span', 'mm-ph-t'));
     ph.append(right); ph.classList.add('blobbed'); c.pc.classList.add('mm-pc-blob');
-    // their material: a body that starts at the heading's middle plus a blob behind each pill, melted by a tight goo
+    // their material: a body that starts HEAD_OUT below the heading's top plus a blob behind each pill, melted by a tight goo
     const bg = h('div', 'mm-pc-bg', { 'aria-hidden': 'true' }), body = h('i', 'b'), bt = h('i'), br = h('i');
     bg.append(body, bt, br); bg.style.setProperty('--mm-head-goo', `url(#${gid}-h)`); c.pc.prepend(bg);
+    // the title's text starts where the first row's content does (its label, or its leading icon)
+    const alignTitle = (t: HTMLElement) => {
+      const w = document.createTreeWalker(c.pc!, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, { acceptNode: n =>
+        n instanceof Element ? (n.matches('.mm-pc-bg, .mm-ph') ? NodeFilter.FILTER_REJECT : n.classList.contains('mm-ic') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP)
+          : n.textContent!.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP });
+      const box = (n: Node) => { if (n instanceof Element) return n.getBoundingClientRect(); const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect(); };
+      let n: Node | null, rr: DOMRect | undefined;
+      while ((n = w.nextNode())) { const b = box(n); if (b.width && b.height) { rr = b; break; } }   // skip hidden layers (a nested bar's filters)
+      const tr = t.getBoundingClientRect(), hr = ph!.getBoundingClientRect(); if (!rr || !tr.width) return;
+      const k = t.offsetWidth / tr.width;   // undo any scale the panel is drawn at
+      // the pill keeps even padding round its text and shifts instead, so the text lands on the rows' text
+      const pad = parseFloat(getComputedStyle(t).paddingRight) || 12;
+      t.style.marginLeft = clamp((rr.left - hr.left) * k - pad, -6, 20) + 'px';
+    };
     const lay = () => {
       const t = ph!.querySelector<HTMLElement>('.mm-ph-t');
+      if (t) alignTitle(t);
       for (const [blob, el] of [[bt, t], [br, right]] as const) {
         if (!el || !el.offsetWidth) { blob.style.display = 'none'; continue; }
         blob.style.display = ''; blob.style.left = el.offsetLeft + 'px'; blob.style.top = el.offsetTop + 'px';
         blob.style.width = el.offsetWidth + 'px'; blob.style.height = el.offsetHeight + 'px';
       }
-      body.style.top = ph!.offsetTop + ph!.offsetHeight / 2 + 'px';
+      if (c.pc!.classList.contains('below')) { body.style.top = '0'; body.style.bottom = c.pc!.offsetHeight - (ph!.offsetTop + ph!.offsetHeight - HEAD_OUT) + 'px'; }
+      else { body.style.top = ph!.offsetTop + HEAD_OUT + 'px'; body.style.bottom = '0'; }
     };
-    lay(); new ResizeObserver(lay).observe(c.pc); new ResizeObserver(lay).observe(right);
+    headFlips.set(c.pc, below => {
+      if (c.pc!.classList.contains('below') === below) return false;
+      c.pc!.classList.toggle('below', below);
+      if (below) c.pc!.append(ph!); else bg.after(ph!);
+      lay(); return true;
+    });
+    lay(); const ro = new ResizeObserver(lay); ro.observe(c.pc); ro.observe(right);
+    const tEl = ph.querySelector<HTMLElement>('.mm-ph-t'); if (tEl) ro.observe(tEl);   // it shows only in a window
     ph.addEventListener('pointerdown', e => dragFloat(c, e));
   }
   function syncFloatLook() {
@@ -446,6 +478,7 @@ export function createIsland(input: IslandOptions): IslandController {
   function detach(c: Ctl) {
     if (!c.pc || floats.has(c)) return;
     const r = (openC === c ? panelEl : c.pc).getBoundingClientRect();
+    headFlips.get(c.pc)?.(false);   // a window always wears its heading on top
     const win = h('div', 'mm-win', { role: 'dialog', 'aria-label': (typeof c.cfg.title === 'string' ? c.cfg.title : c.cfg.label) ?? 'Panel' });
     // one object, not two: the shell under the panel goes away in this same frame (no retract into the bar) and the
     // window takes its exact place at full opacity, then lifts a little, so the panel reads as picked up off the bar
@@ -521,7 +554,7 @@ export function createIsland(input: IslandOptions): IslandController {
     return null;
   };
   function showTip(c: Ctl) {
-    const t = tipText(c); if (!t || dragging || openC === c || collapsed) return;
+    const t = tipText(c); if (!t || dragging || openC === c || collapsed || root.closest('.mm-pc')) return;
     tipFor = c; tip.textContent = t; tip.classList.add('on');
     c.el.setAttribute('aria-describedby', tip.id);
     placeTip();
@@ -535,6 +568,47 @@ export function createIsland(input: IslandOptions): IslandController {
     clearTimeout(tipTimer);
     if (tipFor) { tipFor.el.removeAttribute('aria-describedby'); warmUntil = performance.now() + 300; }
     tipFor = null; tip.classList.remove('on');
+  }
+  /* panel tooltips: any element in a panel or a floating window with data-mm-tip (every control with a `tooltip`,
+     each knob of a knobs panel) explains itself in a tip beside the panel, level with it. It lives in a fixed layer
+     of its own on the page, since panels clip what is inside them. */
+  const tipLayer = h('div', 'mm mm-tips', { 'data-mode': 'float', 'aria-hidden': 'false' });
+  const ptip = h('div', 'mm-tip mm-ptip', { role: 'tooltip', id: gid + '-ptip' }); tipLayer.append(ptip);
+  let ptTimer: ReturnType<typeof setTimeout> | undefined, ptFor: HTMLElement | null = null, ptWarm = 0;
+  function showPTip(el: HTMLElement) {
+    const box = el.closest<HTMLElement>('.mm-panel, .mm-win'); if (!box || !el.isConnected) return;
+    tipLayer.dataset.theme = root.dataset.theme;
+    for (const v of [...Object.values(THEME_VARS), '--mm-z']) { const x = root.style.getPropertyValue(v); if (x) tipLayer.style.setProperty(v, x); else tipLayer.style.removeProperty(v); }
+    if (!tipLayer.isConnected) document.body.append(tipLayer);
+    ptip.replaceChildren(); const name = el.dataset.mmTipLabel;
+    if (name) ptip.append(h('b', '', {}, name));
+    ptip.append(el.dataset.mmTip!);
+    ptFor = el; el.setAttribute('aria-describedby', ptip.id); ptip.classList.add('on');
+    const br = box.getBoundingClientRect(), er = el.getBoundingClientRect(), w = ptip.offsetWidth, ht = ptip.offsetHeight;
+    const x = br.right + 10 + w <= innerWidth - 8 ? br.right + 10 : Math.max(8, br.left - 10 - w);
+    const y = clamp(er.top + er.height / 2 - ht / 2, 8, innerHeight - ht - 8);
+    ptip.style.transform = `translate(${px(x)},${px(y)})`;
+  }
+  function hidePTip() {
+    clearTimeout(ptTimer);
+    if (ptFor) { ptFor.removeAttribute('aria-describedby'); ptWarm = performance.now() + 300; }
+    ptFor = null; ptip.classList.remove('on');
+  }
+  const tipEl = (t: EventTarget | null) => {
+    const el = t instanceof Element ? t.closest<HTMLElement>('[data-mm-tip]') : null;
+    return el && el.closest('.mm-pc') && (panelEl.contains(el) || floatRoot.contains(el)) ? el : null;
+  };
+  const onPOver = (e: PointerEvent) => {
+    const el = tipEl(e.target); if (el === ptFor) return;
+    hidePTip(); if (!el) return;
+    ptTimer = setTimeout(() => showPTip(el), performance.now() < ptWarm ? 0 : 450);
+  };
+  const onPOut = (e: PointerEvent) => { if (!tipEl(e.relatedTarget)) hidePTip(); };
+  for (const host of [panelEl, floatRoot]) {
+    host.addEventListener('pointerover', onPOver); host.addEventListener('pointerout', onPOut);
+    host.addEventListener('pointerdown', hidePTip);
+    host.addEventListener('focusin', e => { const el = tipEl(e.target); if (el && kbd) { hidePTip(); showPTip(el); } });
+    host.addEventListener('focusout', hidePTip);
   }
   const ctlOf = (t: EventTarget | null) => { let el = t as Element | null; while (el && el !== itemsWrap) { const c = byEl.get(el); if (c) return c; el = el.parentElement; } return null; };
   itemsWrap.addEventListener('pointerover', e => {
@@ -776,11 +850,16 @@ export function createIsland(input: IslandOptions): IslandController {
       const [l, t, w, ht] = H_ ? [PT.x - b / 2, near, b, dp] : [near, PT.x - b / 2, dp, b];
       const r = Math.min(18, w / 2, ht / 2);
       panelEl.style.width = px(w); panelEl.style.height = px(ht); panelEl.style.borderRadius = px(r); panelEl.style.transform = `translate(${px(l)},${px(t)})`;
-      // a blob heading sits half outside the body: the shell (and a neck reaching down to it) starts at its middle
-      const hb = fromC.pc?.classList.contains('mm-pc-blob') ? Math.min(HEAD_HALF, ht / 2) : 0;
-      boxes.push([pBlob, l, t + hb, w, ht - hb, Math.min(r, (ht - hb) / 2)]); grow(l, t, l + w, t + ht);
-      const An = H_ ? bar.cy : bar.cx, s0 = An + sg * (H / 2 - 6), s1 = PE.x + sg * 2 + (H_ && sg > 0 ? hb : 0), span = (s1 - s0) * sg, nw = ph.neck;
-      const t0 = (H_ ? l : t) + r + nw / 2, t1 = (H_ ? l + w : t + ht) - r - nw / 2, nxp = t0 <= t1 ? clamp(NX.x, t0, t1) : PT.x;
+      // a blob heading pokes HEAD_OUT out of the body on the edge away from the bar (the bottom when the panel opens
+      // downward, else the top), so the near edge is all body and the neck meets it right at the panel gap
+      const blob = !!fromC.pc?.classList.contains('mm-pc-blob'), below = blob && H_ && sg > 0;
+      if (blob) headFlips.get(fromC.pc!)?.(below);   // the same pills and padding, just moved: the panel's size holds
+      const hb = blob ? Math.min(HEAD_OUT, ht / 2) : 0, bt = below ? 0 : hb;
+      boxes.push([pBlob, l, t + bt, w, ht - hb, Math.min(r, (ht - hb) / 2)]); grow(l, t, l + w, t + ht);
+      const nw = ph.neck;
+      const t0 = (H_ ? l : t + bt) + r + nw / 2, t1 = (H_ ? l + w : t + ht - (hb - bt)) - r - nw / 2;
+      const An = H_ ? bar.cy : bar.cx, s0 = An + sg * (H / 2 - 6), s1 = PE.x + sg * 2, span = (s1 - s0) * sg;
+      const nxp = t0 <= t1 ? clamp(NX.x, t0, t1) : PT.x;
       if (span > 0) {
         const lo = Math.min(s0, s1);
         boxes.push(H_ ? [neck, nxp - nw / 2, lo, nw, span, nw / 2] : [neck, lo, nxp - nw / 2, span, nw, nw / 2]);
@@ -910,7 +989,7 @@ export function createIsland(input: IslandOptions): IslandController {
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      removeSystem(system); hideTip(); clearTimeout(hoverT);
+      removeSystem(system); hideTip(); hidePTip(); tipLayer.remove(); clearTimeout(hoverT);
       floats.forEach(f => f.win.remove()); floats.clear(); floatRoot.remove();
       ro?.disconnect(); stageRO?.disconnect();
       removeEventListener('keydown', onKey, true);

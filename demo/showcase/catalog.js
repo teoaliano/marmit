@@ -298,7 +298,7 @@
     } });
 
   C.add({ group: 'shell', id: 'panel-shell', name: 'Panel and neck', code: '.mm-panel',
-    desc: 'A panel grows out of its trigger: the bar, a gooey neck and the panel melt into one shape. The panel sits at least 2 × blur from the bar.',
+    desc: 'A panel grows out of its trigger: the bar, a gooey neck and the panel melt into one shape. The panel sits panelGap (10px) from the bar, never closer than 1.4 × blur.',
     live: false,
     custom(wrap, { el }) {
       const stage = el('div', 'stage'); stage.style.minHeight = '300px'; stage.style.justifyContent = 'flex-start'; wrap.append(stage);

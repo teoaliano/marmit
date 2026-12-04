@@ -2,7 +2,7 @@
    eyedropper, channel fields and preset swatches. The value is a CSS colour string in the current format; the panel
    works on an OKLCH model so switching formats never loses the colour. `picker: false` keeps only the swatches. */
 import type { ColorFormat } from '../types';
-import { arrows, h, head, trigger, type Build } from './dom';
+import { arrows, h, head, segLit, trigger, type Build } from './dom';
 import { scrub } from './num';
 import {
   ACHROMA, ALPHA, CHANNELS, clamp01, channels, detect, format, fromChannels, fromHsv, gamutOf, hslRgb, hsvRgb, limit,
@@ -108,7 +108,7 @@ export const color: Build = (c, ctx) => {
 
       /* ---- format tabs ---- */
       const seg = h('div', 'mm-seg mm-col-fmt', { role: 'radiogroup', 'aria-label': 'Colour format' }), thumb = h('i', 'mm-seg-thumb', { 'aria-hidden': 'true' });
-      seg.append(thumb);
+      seg.append(thumb); segLit(seg, thumb);
       const tabs = FORMATS.filter(o => fmts().includes(o.value)).map(o => {
         const b = h('button', '', { type: 'button', role: 'radio', 'data-v': o.value, 'aria-label': o.aria }, o.label);
         b.addEventListener('click', () => { if (fmt !== o.value) set(col, o.value); });
