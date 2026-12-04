@@ -438,6 +438,7 @@ export function createIsland(input: IslandOptions): IslandController {
       const box = (n: Node) => { if (n instanceof Element) return n.getBoundingClientRect(); const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect(); };
       let n: Node | null, rr: DOMRect | undefined;
       while ((n = w.nextNode())) { const b = box(n); if (b.width && b.height) { rr = b; break; } }   // skip hidden layers (a nested bar's filters)
+      if (c.pc!.parentElement?.classList.contains('mm-win')) { t.style.marginLeft = ''; return; }   // a window's pill sits on its edge (CSS)
       const tr = t.getBoundingClientRect(), hr = ph!.getBoundingClientRect(); if (!rr || !tr.width) return;
       const k = t.offsetWidth / tr.width;   // undo any scale the panel is drawn at
       // the pill keeps even padding round its text and shifts instead, so the text lands on the rows' text
@@ -461,12 +462,12 @@ export function createIsland(input: IslandOptions): IslandController {
       if (below) c.pc!.append(ph!); else bg.after(ph!);
       lay(); return true;
     });
-    lay(); const ro = new ResizeObserver(lay); ro.observe(c.pc); ro.observe(right);
+    lay(); const ro = new ResizeObserver(lay); ro.observe(c.pc); ro.observe(ph); ro.observe(right);
     const tEl = ph.querySelector<HTMLElement>('.mm-ph-t'); if (tEl) ro.observe(tEl);   // it shows only in a window
     ph.addEventListener('pointerdown', e => dragFloat(c, e));
   }
   function syncFloatLook() {
-    floatRoot.dataset.theme = root.dataset.theme;
+    floatRoot.dataset.theme = root.dataset.theme; floatRoot.dataset.head = root.dataset.head;
     for (const v of [...Object.values(THEME_VARS), '--mm-z']) { const x = root.style.getPropertyValue(v); if (x) floatRoot.style.setProperty(v, x); else floatRoot.style.removeProperty(v); }
   }
   function placeFloat(f: { win: HTMLElement; x: number; y: number }) {
@@ -928,6 +929,7 @@ export function createIsland(input: IslandOptions): IslandController {
   function applyLook() {
     const t = o.theme;
     root.dataset.theme = typeof t === 'string' ? t : 'dark';
+    root.dataset.head = o.windowHead === 'out' ? 'out' : 'flush';
     for (const v of Object.values(THEME_VARS)) root.style.removeProperty(v);
     if (t && typeof t === 'object') for (const [k, v] of Object.entries(t)) if (v && THEME_VARS[k as keyof Theme]) root.style.setProperty(THEME_VARS[k as keyof Theme], v);
     if (o.zIndex !== undefined) root.style.setProperty('--mm-z', String(o.zIndex)); else root.style.removeProperty('--mm-z');
@@ -965,7 +967,7 @@ export function createIsland(input: IslandOptions): IslandController {
       const prev = o;
       o = { ...o, ...next };
       if (next.physics) ph = { ...DEFAULT_PHYSICS, ...o.physics };
-      applyLook();
+      applyLook(); syncFloatLook();
       if (next.items) setItems(next.items);
       if (next.side && next.side !== prev.side && docked) setSide(next.side);
       if (next.side && !docked) { root.dataset.side = next.side; relayout(); }

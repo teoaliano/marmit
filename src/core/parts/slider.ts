@@ -126,6 +126,19 @@ export function sliderVariant(c: Ctl, ctx: Ctx, variant: SliderVariant) {
     get label() { return c.cfg.label ?? 'Value'; },
   });
   out.addEventListener('click', e => { if (!editable()) e.stopImmediatePropagation(); }, true);
+  /* the value keeps one width: the widest it can print across the range, measured once per range (and once it can be
+     measured), so turning the control never makes the bar grow or shrink */
+  let reserved = '', tries = 0;
+  const reserve = () => {
+    const { min, max, step } = lim(), key = [min, max, step, c.cfg.unit, c.cfg.format ? 'f' : ''].join();
+    if (key === reserved || out.hidden) return;
+    if (!out.isConnected || !out.offsetParent) { if (tries++ < 30) requestAnimationFrame(reserve); return; }
+    tries = 0;
+    const cur = c.value; let w = 0; out.style.minWidth = '0';
+    for (let i = 0; i <= 20; i++) { c.value = snapGrid(min + (max - min) * i / 20, step, min, max); paint(out); w = Math.max(w, out.offsetWidth); }
+    c.value = cur; paint(out);
+    out.style.minWidth = w + 1 + 'px'; reserved = key;
+  };
 
   /* ---------------- notched: one cell per value ---------------- */
   if (kind === 'notched') {
@@ -204,7 +217,7 @@ export function sliderVariant(c: Ctl, ctx: Ctx, variant: SliderVariant) {
       const { min, step } = lim(), n = cells.length, k = Math.round(((c.value as number) - min) / step) + (counted() ? 1 : 0), z = Math.round(zero() * steps());
       const lo = Math.min(z, k), hi = Math.max(z, k);
       cells.forEach((x, i) => { x.classList.toggle('on', i >= lo && i < hi); x.classList.toggle('cur', k > z ? i === k - 1 : i === k); });
-      aria(row, paint(out)); wake();
+      aria(row, paint(out)); reserve(); wake();
     };
     return;
   }
@@ -263,6 +276,6 @@ export function sliderVariant(c: Ctl, ctx: Ctx, variant: SliderVariant) {
     } else a1.setAttribute('d', arc(12, A(Math.min(z, f)), A(Math.max(z, f))));
     const [x0, y0] = pol(2, A(f)), [x1, y1] = pol(6.2, A(f));
     ptr.setAttribute('x1', x0.toFixed(2)); ptr.setAttribute('y1', y0.toFixed(2)); ptr.setAttribute('x2', x1.toFixed(2)); ptr.setAttribute('y2', y1.toFixed(2));
-    aria(knob, paint(out));
+    aria(knob, paint(out)); reserve();
   };
 }

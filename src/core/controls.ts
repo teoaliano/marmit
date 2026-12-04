@@ -11,6 +11,7 @@ import { gradient } from './parts/gradient';
 import { color } from './parts/color';
 import { sliderVariant } from './parts/slider';
 import { knobs } from './parts/knobs';
+import { grab, rubber, squish } from './parts/squish';
 export { h, signature, type Build, type Ctl, type Ctx, type PanelDef } from './parts/dom';
 
 /* ---------- helpers ---------- */
@@ -64,41 +65,122 @@ const label: Build = c => {
 
 const segmented: Build = (c, ctx) => {
   const el = h('div', 'mm-seg', { role: 'radiogroup' }), thumb = h('i', 'mm-seg-thumb', { 'aria-hidden': 'true' });
+  thumb.style.transition = 'none';   // the thumb rides springs (parts/squish.ts), not a CSS transition
   segLit(el, thumb);
+  el.dataset.mmNodrag = '';
   c.el = el; c.follow = true; c.hasValue = true;
   arrows(el, 'button', b => b.click());
+  const btns = () => [...el.querySelectorAll<HTMLElement>(':scope > button')];
+  // stretched along the move, it thins a little across it (and squeezes while held), like the slider's rubber
+  const sq = squish((n, t, press) => {
+    // only a drag pulls it past the track; a sprung move squishes against the end instead
+    let { l, r } = n;
+    if (!el.classList.contains('mm-dragging')) { const W = el.clientWidth; l = Math.max(0, l); r = Math.min(W || r, r); }
+    const w = Math.max(4, r - l), s = Math.max(0, Math.min(.6, w / Math.max(1, t.r - t.l) - 1));
+    thumb.style.width = w.toFixed(2) + 'px';
+    thumb.style.transform = `translateX(${l.toFixed(2)}px) scaleY(${(press * (1 - s * .4)).toFixed(4)})`;
+  });
+  const box = (b: HTMLElement) => ({ l: b.offsetLeft, r: b.offsetLeft + b.offsetWidth, t: 0, b: 0 });
+  // grab the chosen option and drag the thumb; past either end it pulls out like rubber; let go and it lands on the nearest
+  let from = 0, wide = 0;
+  grab(el, {
+    angle: () => ctx.angleOf(c),
+    start: e => {
+      const b = (e.target as Element).closest('button');
+      if (!b || b.getAttribute('aria-checked') !== 'true') return false;
+      const t = sq.target; from = t.l; wide = t.r - t.l; sq.press(.86); return true;
+    },
+    move: dx => {
+      const W = el.clientWidth, mid = from + dx + wide / 2;
+      const over = btns().find(b => mid >= b.offsetLeft && mid < b.offsetLeft + b.offsetWidth), w = over?.offsetWidth ?? wide;
+      let l = mid - w / 2, r = mid + w / 2;
+      if (l < 0) { l = rubber(l, 7); r = Math.max(r, w * .6); }
+      if (r > W) { r = W + rubber(r - W, 7); l = Math.min(l, W - w * .6); }
+      sq.to({ l, r, t: 0, b: 0 });
+    },
+    end: dragged => {
+      sq.press(1);
+      if (!dragged) return;
+      const t = sq.target, mid = (t.l + t.r) / 2;
+      const near = btns().reduce<HTMLElement | null>((a, b) => !a || Math.abs(b.offsetLeft + b.offsetWidth / 2 - mid) < Math.abs(a.offsetLeft + a.offsetWidth / 2 - mid) ? b : a, null);
+      const v = near?.dataset.v;
+      if (v !== undefined && v !== c.value) { c.value = v; c.apply(); ctx.emit(c, c.value); } else c.apply();
+    },
+  });
   c.render = () => {
     ctx.dropSlots(c.key + '/');
     el.setAttribute('aria-label', c.cfg.label ?? 'Options');
     const opts = (c.cfg.options as OptionInput[]).map(opt);
-    const btns = opts.map((o, i) => {
+    const bs = opts.map((o, i) => {
       const b = h('button', '', { type: 'button', role: 'radio', 'data-v': o.value });
       if (o.icon) { const s = h('span', 'mm-ic'); ctx.slot(`${c.key}/opt/${i}/icon`, o.icon, s); b.append(s); }
       if (o.label && !(o.icon && o.label === o.value && c.cfg.iconOnly)) b.append(o.label);
       b.addEventListener('click', () => { if (c.value !== o.value) { c.value = o.value; c.apply(); ctx.emit(c, c.value); } });
       return b;
     });
-    el.replaceChildren(thumb, ...btns);
+    el.replaceChildren(thumb, ...bs);
     if (c.value === undefined || !opts.some(o => o.value === c.value)) c.value = opts[0]?.value;
   };
+  let laid = false;
   c.apply = () => {
     let on: HTMLElement | null = null;
-    el.querySelectorAll<HTMLElement>('button').forEach(b => { const v = b.dataset.v === c.value; b.setAttribute('aria-checked', String(v)); b.tabIndex = v ? 0 : -1; if (v) on = b; });
-    const place = () => {
-      if (!on) return;
-      const x = on.offsetLeft, w = on.offsetWidth;
-      thumb.style.width = w + 'px'; thumb.style.transform = `translateX(${x}px)`;
-    };
+    btns().forEach(b => { const v = b.dataset.v === c.value; b.setAttribute('aria-checked', String(v)); b.tabIndex = v ? 0 : -1; if (v) on = b; });
+    // the first placement, and any made before the row has a size, jumps; later ones spring
+    const place = () => { if (!on || !on.offsetWidth) return; sq.to(box(on), !laid || !el.isConnected); laid = true; };
     place(); requestAnimationFrame(place);
   };
+  c.destroy = () => sq.destroy();
 };
 
 const sw: Build = (c, ctx) => {
-  const el = h('div', 'mm-labeled'), lab = h('span', 'mm-label'), b = h('button', 'mm-switch', { type: 'button', role: 'switch' });
+  const el = h('div', 'mm-labeled'), lab = h('span', 'mm-label'), b = h('button', 'mm-switch sq', { type: 'button', role: 'switch' });
   el.append(lab, b); c.el = el; c.follow = true; c.hasValue = true; c.drag = true; c.value = !!c.cfg.value;
   b.addEventListener('click', () => { c.value = !c.value; c.apply(); ctx.emit(c, c.value); });
   c.render = () => { lab.textContent = c.cfg.label ?? ''; lab.hidden = !c.cfg.label; b.setAttribute('aria-label', c.cfg.label ?? 'Toggle'); };
-  c.apply = () => b.setAttribute('aria-checked', String(!!c.value));
+  /* the knob rides springs: held, it widens toward the other side; dragged, it follows and pulls out like rubber past
+     either end; let go past the middle and it flips */
+  const IN = 3, GROW = 5;
+  const dims = () => { const W = b.offsetWidth || 38, k = (b.offsetHeight || 22) - 2 * IN; return { W, k, off: IN, on: W - IN - k }; };
+  const sq = squish((n, t, press) => {
+    const w = n.r - n.l, s = Math.max(0, Math.min(.6, w / Math.max(1, t.r - t.l) - 1));
+    let { l, r } = n;
+    if (!b.classList.contains('mm-dragging')) { const { W } = dims(); l = Math.max(IN, l); r = Math.min(W - IN, r); }
+    b.style.setProperty('--kl', l.toFixed(2) + 'px'); b.style.setProperty('--kw', Math.max(4, r - l).toFixed(2) + 'px');
+    b.style.setProperty('--ks', (press * (1 - s * .25)).toFixed(4));
+  });
+  let held = false, laid = false;
+  const rest = () => {
+    const { k, off, on } = dims(), l = c.value ? on : off;
+    return held ? (c.value ? { l: l - GROW, r: l + k, t: 0, b: 0 } : { l, r: l + k + GROW, t: 0, b: 0 }) : { l, r: l + k, t: 0, b: 0 };
+  };
+  let from = 0;
+  grab(b, {
+    angle: () => ctx.angleOf(c),
+    start: () => { held = true; from = sq.target.l; sq.to(rest()); return true; },
+    move: dx => {
+      const { W, k, off, on } = dims(), w = k + GROW;
+      let l = from + dx, r = l + w;
+      if (l < off) { l = off + rubber(l - off, 4); r = Math.max(off + w * .7, r); }
+      if (r > W - IN) { r = W - IN + rubber(r - (W - IN), 4); l = Math.min(l, on - GROW); }
+      sq.to({ l, r, t: 0, b: 0 });
+    },
+    end: dragged => {
+      held = false;
+      if (dragged) {
+        const { W } = dims(), t = sq.target, v = (t.l + t.r) / 2 > W / 2;
+        if (v !== c.value) { c.value = v; c.apply(); ctx.emit(c, c.value); return; }
+      }
+      sq.to(rest());
+    },
+  });
+  // keyboard presses never pointerdown, so `held` stays false for them
+  window.addEventListener('blur', () => { if (held) { held = false; sq.to(rest()); } });
+  c.apply = () => {
+    b.setAttribute('aria-checked', String(!!c.value));
+    const place = () => { if (!b.offsetWidth) return; sq.to(rest(), !laid || !b.isConnected); laid = true; };
+    place(); requestAnimationFrame(place);
+  };
+  c.destroy = () => sq.destroy();
 };
 
 /** a slider: fill (default), notched or knob; see parts/slider.ts */

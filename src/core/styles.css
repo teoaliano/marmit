@@ -54,6 +54,8 @@
 .mm-label { padding: 0 2px 0 6px; color: var(--mm-muted); }
 .mm-label.ink { color: var(--mm-ink); }
 .mm-value { font-variant-numeric: tabular-nums; min-width: 34px; text-align: center; }
+/* a knob's or notched slider's value holds its widest width (set in JS): right-aligned, the digits stay put */
+.mm-sv > .mm-value { text-align: right; }
 
 .mm-btn { width: 32px; height: 32px; border: 0; padding: 0; border-radius: 50%; display: grid; place-items: center; background: transparent; cursor: pointer;
   opacity: .75; transition: background .2s ease-out, opacity .2s ease-out, --mm-press .15s ease-out; }
@@ -80,7 +82,8 @@ html.mm-grabbing, html.mm-grabbing * { cursor: grabbing !important; user-select:
 
 .mm-sep { width: 1.5px; height: 20px; background: var(--mm-line); border-radius: 1px; }
 
-.mm-seg { position: relative; display: flex; height: 32px; border-radius: 999px; background: var(--mm-tint); }
+.mm-seg:not(.mm-item) { position: relative; }
+.mm-seg { display: flex; height: 32px; border-radius: 999px; background: var(--mm-tint); }
 .mm-seg button { position: relative; z-index: 1; border: 0; background: none; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--mm-muted);
   border-radius: 999px; transition: color .2s ease-out; }
 .mm-seg button:hover { color: var(--mm-ink); }
@@ -98,6 +101,9 @@ html.mm-grabbing, html.mm-grabbing * { cursor: grabbing !important; user-select:
   box-shadow: 0 1px 3px rgb(0 0 0 / .25); transition: transform .3s var(--mm-ease); }
 .mm-switch[aria-checked=true] { background: var(--mm-success); }
 .mm-switch[aria-checked=true]::after { transform: translateX(16px); }
+/* a switch built by the bar control: the knob rides springs (parts/squish.ts) through --kl, --kw and --ks */
+.mm-switch.sq::after { left: 0; width: var(--kw, 16px); border-radius: 999px; transition: none;
+  transform: translateX(var(--kl, 3px)) scaleY(var(--ks, 1)); }
 
 .mm-slider { position: relative; height: 32px; cursor: pointer; touch-action: none; }
 .mm-slider::before, .mm-slider .mm-fill { content: ""; position: absolute; top: 50%; height: 3px; margin-top: -1.5px; border-radius: 3px; }
@@ -265,9 +271,17 @@ html.mm-grabbing, html.mm-grabbing * { cursor: grabbing !important; user-select:
 .mm-ph-r { height: 28px; display: flex; align-items: center; gap: 8px; margin-left: auto; padding: 0 3px 0 10px; }
 .mm-ph-r:has(> .mm-pacts:only-child) { padding: 0 3px; }
 .mm-ph.blobbed .mm-pacts { margin: 0; }
+/* a panel's own heading styles (transition's padding, its copy and paste buttons' margins) are for the plain heading:
+   the pill heading keeps its 28px box, so nothing pokes above the panel's top */
+.mm-pc-blob .mm-ph.blobbed { padding: 0; }
+.mm-ph.blobbed .mm-ph-r > * { margin-block: 0; }
 .mm-ph.blobbed > :nth-child(2) { margin-left: auto; }
 .mm-panel:has(> .mm-pc-blob.on) { background: transparent; border-radius: 0 !important; }
 .mm-win:has(> .mm-pc-blob) { background: transparent; box-shadow: none; }
+/* a window's heading pills reach the window's sides (past the panel's 10px padding); data-head="out" takes them a
+   little further, so they stand out past the sides like ears */
+.mm-win > .mm-pc-blob > .mm-ph.blobbed { margin-inline: -10px; }
+.mm[data-head=out] .mm-win > .mm-pc-blob > .mm-ph.blobbed { margin-inline: -16px; }
 .mm-win > .mm-pc-blob > .mm-pc-bg { filter: var(--mm-head-goo) drop-shadow(0 14px 30px var(--mm-shadow)) !important; }
 .mm-win.min .mm-pc-blob > .mm-pc-bg { display: block; }
 .mm-win.min .mm-pc-blob > .mm-pc-bg > .b { display: none; }

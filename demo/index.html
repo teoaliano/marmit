@@ -197,6 +197,11 @@
       { type: 'button', id: 'copy', label: 'Copy physics', icon: 'copy', onClick: () => {
         const json = JSON.stringify(phys); navigator.clipboard?.writeText(json).catch(() => {}); log('copied', json);
       } },
+      { type: 'separator' },
+      // how a detached window wears its heading: pills flush with its sides, or reaching past them
+      { type: 'segmented', id: 'head', label: 'Window heading', options: [{ value: 'flush', label: 'Flush' }, { value: 'out', label: 'Out' }], value: 'flush',
+        tooltip: 'Detach a panel to see it: the title and window buttons line up with the window\'s sides (Flush) or reach past them (Out).',
+        onChange: v => { for (const k in islands) islands[k].update({ windowHead: v }); } },
     ],
   });
   // start every island on the tuner's values, so what you see always matches the dials

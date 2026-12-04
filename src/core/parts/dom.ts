@@ -83,9 +83,13 @@ export function segLit(seg: HTMLElement, thumb: HTMLElement) {
     align();
     const w = parseFloat(thumb.style.width), x = parseFloat(/translateX\(([-\d.]+)px\)/.exec(thumb.style.transform)?.[1] ?? 'NaN');
     if (!(w >= 0) || !Number.isFinite(x)) return;
-    const v = `inset(0 calc(100% - ${x + w}px) 0 ${x}px round 999px)`;
-    if (!placed || thumb.style.transition === 'none') { lit.style.transition = 'none'; lit.style.clipPath = v; void lit.offsetWidth; lit.style.transition = ''; placed = true; }
-    else lit.style.clipPath = v;
+    // a thumb squashed with scaleY (the sprung segmented control) clips the copy to the same height
+    const sy = parseFloat(/scaleY\(([-\d.]+)\)/.exec(thumb.style.transform)?.[1] ?? '1'), y = (1 - sy) * seg.clientHeight / 2;
+    const v = `inset(${y}px calc(100% - ${x + w}px) ${y}px ${x}px round 999px)`;
+    if (!placed) { lit.style.transition = 'none'; lit.style.clipPath = v; void lit.offsetWidth; lit.style.transition = ''; placed = true; }
+    // a thumb moved without a transition (snapped, or driven frame by frame) is followed the same way
+    else if (thumb.style.transition === 'none') { lit.style.transition = 'none'; lit.style.clipPath = v; }
+    else { lit.style.transition = ''; lit.style.clipPath = v; }
   };
   new MutationObserver(clip).observe(thumb, { attributes: true, attributeFilter: ['style'] });
   new MutationObserver(rs => {

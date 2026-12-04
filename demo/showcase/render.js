@@ -33,7 +33,18 @@
   const itemEl = (isl, id) => isl.el.querySelector(`.mm-items > [data-mm-key="${CSS.escape(id)}"]`);
   const plate = (kind = 'plate') => { const p = el('div', `mm spec ${kind}`); p.dataset.theme = specTheme; p.dataset.mode = 'inline'; return p; };
   const strip = n => { n.removeAttribute('id'); n.querySelectorAll('[id]').forEach(x => x.removeAttribute('id')); n.querySelectorAll('[tabindex]').forEach(x => x.setAttribute('tabindex', '-1')); return n; };
-  const clone = n => strip(n.cloneNode(true));
+  // the chosen tab's label is a copy clipped to the thumb, kept in step by observers a clone doesn't have: once the
+  // clone is on the page, line each copy up with its button and clip it to the thumb
+  const litSync = n => { requestAnimationFrame(() => n.querySelectorAll('.mm-seg').forEach(sg => {
+    const t = sg.querySelector('.mm-seg-thumb'), lit = sg.querySelector('.mm-seg-lit'); if (!t || !lit) return;
+    const bs = [...sg.querySelectorAll(':scope > button')];
+    if (lit.children.length !== bs.length) lit.replaceChildren(...bs.map(b => { const s = document.createElement('span'); s.innerHTML = b.innerHTML; return s; }));
+    [...lit.children].forEach((s, i) => { const b = bs[i]; if (!b) return; const cs = getComputedStyle(b);
+      s.style.cssText = `left:${b.offsetLeft}px;width:${b.offsetWidth}px;justify-content:${cs.justifyContent};padding:0 ${cs.paddingRight} 0 ${cs.paddingLeft};font:${cs.font}`; });
+    const w = parseFloat(t.style.width), x = parseFloat(/translateX\(([-\d.]+)px\)/.exec(t.style.transform)?.[1]);
+    if (w >= 0 && Number.isFinite(x)) { lit.style.transition = 'none'; lit.style.clipPath = `inset(0 calc(100% - ${x + w}px) 0 ${x}px round 999px)`; }
+  })); return n; };
+  const clone = n => litSync(strip(n.cloneNode(true)));
   // canvases don't clone their pixels
   const cloneDeep = n => {
     const c = clone(n), a = [...n.querySelectorAll('canvas')], b = [...c.querySelectorAll('canvas')];
@@ -110,11 +121,10 @@
     // every component ends with a live, interactive bar: its own live list, or else its variants
     if (e.live !== false && (e.live || variants.length)) {
       sec.append(el('h3', '', 'Live'));
-      const stage = el('div', 'stage'), out = el('div', 'out'); sec.append(stage, out);
+      const stage = el('div', 'stage'); sec.append(stage);
       const host = el('div'); stage.append(host);
       const items = typeof e.live === 'function' ? e.live() : e.live ?? variants.map((v, i) => ({ ...v, id: v.id ?? `${e.id}-live-${i}` }));
-      const isl = createIsland({ mode: 'inline', container: host, label: e.name, ...(e.liveIsland ?? {}), items,
-        onChange: (id, v, all) => out.textContent = JSON.stringify(all), onAction: (id, x) => out.textContent = 'action ' + id + (x ? ' → ' + x : '') });
+      const isl = createIsland({ mode: 'inline', container: host, label: e.name, ...(e.liveIsland ?? {}), items });
       SHOWCASE.islands.push(isl);
     }
   }
@@ -183,17 +193,17 @@
       head('g-' + g.id, g.title, g.desc); addToc(g.title, es.map(e => [e.id, e.name, e.code]));
       for (const e of es) { try { renderEntry(e); } catch (err) { console.error('[catalog]', e.id, err); main.append(el('p', 'out', `${e.id}: ${err.message}`)); } }
     }
-    head('compositions', 'Compositions', 'Components assembled into real bars, interactive. Values print under each stage.');
+    head('compositions', 'Compositions', 'Components assembled into real bars, interactive.');
     addToc('Compositions', SHOWCASE.sections.map(s => ['c-' + s.id, s.title]));
     for (const s of SHOWCASE.sections) {
       // composition ids share names with catalog entries (slider, fields…): prefix them so links and anchors are unique
       const sec = el('section', 'sc'); sec.id = 'c-' + s.id;
-      sec.innerHTML = `<h2></h2><p></p><div class="stage"></div><div class="out" aria-live="polite"></div>`;
+      sec.innerHTML = `<h2></h2><p></p><div class="stage"></div>`;
       sec.querySelector('h2').textContent = s.title; sec.querySelector('p').textContent = s.desc ?? '';
       main.append(sec);
-      const outEl = sec.querySelector('.out'), out = v => { outEl.textContent = typeof v === 'string' ? v : JSON.stringify(v); };
+      const out = () => {};
       try { [].concat(s.mount(sec.querySelector('.stage'), out) ?? []).forEach(i => i && SHOWCASE.islands.push(i)); }
-      catch (err) { console.error('[showcase]', s.id, err); outEl.textContent = 'error: ' + err.message; }
+      catch (err) { console.error('[showcase]', s.id, err); }
     }
     // the index follows the scroll
     const links = [...toc.querySelectorAll('a')], targets = links.map(a => document.getElementById(a.hash.slice(1))).filter(Boolean);
