@@ -35,8 +35,13 @@
   const strip = n => { n.removeAttribute('id'); n.querySelectorAll('[id]').forEach(x => x.removeAttribute('id')); n.querySelectorAll('[tabindex]').forEach(x => x.setAttribute('tabindex', '-1')); return n; };
   // the chosen tab's label is a copy clipped to the thumb, kept in step by observers a clone doesn't have: once the
   // clone is on the page, line each copy up with its button and clip it to the thumb
-  const litSync = n => { requestAnimationFrame(() => n.querySelectorAll('.mm-seg').forEach(sg => {
-    const t = sg.querySelector('.mm-seg-thumb'), lit = sg.querySelector('.mm-seg-lit'); if (!t || !lit) return;
+  // a source copied before it was laid out has neither its thumb placed nor its copy added: do both here
+  const litSync = n => { requestAnimationFrame(() => [...(n.matches('.mm-seg') ? [n] : []), ...n.querySelectorAll('.mm-seg')].forEach(sg => {
+    const t = sg.querySelector('.mm-seg-thumb'); if (!t) return;
+    const on = sg.querySelector(':scope > button[aria-checked=true]');
+    if (on && !parseFloat(t.style.width)) { t.style.width = on.offsetWidth + 'px'; t.style.transform = `translateX(${on.offsetLeft}px)`; }
+    let lit = sg.querySelector(':scope > .mm-seg-lit');
+    if (!lit) { lit = document.createElement('div'); lit.className = 'mm-seg-lit'; lit.setAttribute('aria-hidden', 'true'); sg.append(lit); }
     const bs = [...sg.querySelectorAll(':scope > button')];
     if (lit.children.length !== bs.length) lit.replaceChildren(...bs.map(b => { const s = document.createElement('span'); s.innerHTML = b.innerHTML; return s; }));
     [...lit.children].forEach((s, i) => { const b = bs[i]; if (!b) return; const cs = getComputedStyle(b);

@@ -121,15 +121,21 @@ const segmented: Build = (c, ctx) => {
     el.replaceChildren(thumb, ...bs);
     if (c.value === undefined || !opts.some(o => o.value === c.value)) c.value = opts[0]?.value;
   };
+  // the first placement, and any made before the row has a size, jumps; later ones spring
   let laid = false;
+  const place = () => {
+    const on = btns().find(b => b.dataset.v === c.value);
+    if (!on || !on.offsetWidth) return;
+    sq.to(box(on), !laid || !el.isConnected); laid = true;
+  };
+  // a row created hidden (offscreen, in a closed tab) is placed once it gets a size
+  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(place) : null;
+  ro?.observe(el);
   c.apply = () => {
-    let on: HTMLElement | null = null;
-    btns().forEach(b => { const v = b.dataset.v === c.value; b.setAttribute('aria-checked', String(v)); b.tabIndex = v ? 0 : -1; if (v) on = b; });
-    // the first placement, and any made before the row has a size, jumps; later ones spring
-    const place = () => { if (!on || !on.offsetWidth) return; sq.to(box(on), !laid || !el.isConnected); laid = true; };
+    btns().forEach(b => { const v = b.dataset.v === c.value; b.setAttribute('aria-checked', String(v)); b.tabIndex = v ? 0 : -1; });
     place(); requestAnimationFrame(place);
   };
-  c.destroy = () => sq.destroy();
+  c.destroy = () => { sq.destroy(); ro?.disconnect(); };
 };
 
 const sw: Build = (c, ctx) => {
@@ -174,13 +180,17 @@ const sw: Build = (c, ctx) => {
     },
   });
   // keyboard presses never pointerdown, so `held` stays false for them
-  window.addEventListener('blur', () => { if (held) { held = false; sq.to(rest()); } });
+  const blur = () => { if (held) { held = false; sq.to(rest()); } };
+  window.addEventListener('blur', blur);
+  const place = () => { if (!b.offsetWidth) return; sq.to(rest(), !laid || !b.isConnected); laid = true; };
+  // a switch created hidden (offscreen, in a closed tab) is placed once it gets a size
+  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(place) : null;
+  ro?.observe(b);
   c.apply = () => {
     b.setAttribute('aria-checked', String(!!c.value));
-    const place = () => { if (!b.offsetWidth) return; sq.to(rest(), !laid || !b.isConnected); laid = true; };
     place(); requestAnimationFrame(place);
   };
-  c.destroy = () => sq.destroy();
+  c.destroy = () => { sq.destroy(); ro?.disconnect(); window.removeEventListener('blur', blur); };
 };
 
 /** a slider: fill (default), notched or knob; see parts/slider.ts */

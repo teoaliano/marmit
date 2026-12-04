@@ -104,6 +104,8 @@ html.mm-grabbing, html.mm-grabbing * { cursor: grabbing !important; user-select:
 /* a switch built by the bar control: the knob rides springs (parts/squish.ts) through --kl, --kw and --ks */
 .mm-switch.sq::after { left: 0; width: var(--kw, 16px); border-radius: 999px; transition: none;
   transform: translateX(var(--kl, 3px)) scaleY(var(--ks, 1)); }
+/* until JS places it (a switch built before it has a size), an on knob already rests on the right */
+.mm-switch.sq[aria-checked=true]::after { transform: translateX(var(--kl, 19px)) scaleY(var(--ks, 1)); }
 
 .mm-slider { position: relative; height: 32px; cursor: pointer; touch-action: none; }
 .mm-slider::before, .mm-slider .mm-fill { content: ""; position: absolute; top: 50%; height: 3px; margin-top: -1.5px; border-radius: 3px; }
