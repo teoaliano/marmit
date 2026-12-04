@@ -184,10 +184,13 @@
     });
     return () => made.forEach(isl => { isl.destroy(); for (const k in islands) if (islands[k] === isl) delete islands[k]; });
   };
+  // development only: ?data=worst|one|empty gives the panels' window titles stress values
+  const TITLES = { worst: { Motion: 'Bewegungsdynamik und Federungseinstellungen', Material: 'Paramètres de confidentialité et de sécurité' },
+    one: { Motion: 'J' }, empty: { Motion: '' } }[new URLSearchParams(location.search).get('data')] ?? {};
   islands.tuner = createIsland({
     side: 'top', label: 'Physics tuner',
     items: [
-      ...Object.entries(DIALS).map(([g, dials]) => ({ type: 'panel', id: 'tune-' + g, label: g, trigger: 'pill', title: g, content: dialRows(dials) })),
+      ...Object.entries(DIALS).map(([g, dials]) => ({ type: 'panel', id: 'tune-' + g, label: g, trigger: 'pill', title: TITLES[g] ?? g, content: dialRows(dials) })),
       { type: 'separator' },
       { type: 'button', id: 'reset', label: 'Reset to defaults', icon: 'undo', onClick: () => {
         Object.assign(phys, DEFAULTS); applyPhysics();
