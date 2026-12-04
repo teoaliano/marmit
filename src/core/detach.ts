@@ -1,14 +1,10 @@
-/* Detachable panels, opt-in with use(detach). A panel's heading gets window buttons and becomes two blobs on the
-   panel's top edge; detaching moves the panel's own content into a floating window (so its state and listeners come
-   along) while the panel shell melts back into the bar. The window drags by its heading, minimises to the heading,
-   docks back or closes. Without it, panels keep a plain heading and stay on the bar. */
+/* Opt-in with use(detach): the panel's content moves into a floating window (so its state and listeners come along) while the panel shell melts back into the bar. */
 import { clamp } from './physics';
 import { h, head, HEAD_OUT, type Ctl } from './parts/dom';
 import * as I from './icons';
 import type { Feature } from './registry';
 import css from './css/detach.css';
 
-/** what the engine lends the feature */
 export interface DetachHost {
   gid: string;
   root: HTMLElement;
@@ -130,7 +126,6 @@ function make(host: DetachHost): Detacher {
     f.win.classList.remove('flash'); void f.win.offsetWidth; f.win.classList.add('flash');
   }
   function minimise(c: Ctl) { floats.get(c)?.win.classList.toggle('min'); }
-  /** back into the bar: `reopen` docks it as the open panel; otherwise it's simply closed */
   function dock(c: Ctl, reopen: boolean) {
     const f = floats.get(c); if (!f || !c.pc) return;
     floats.delete(c); c.el.classList.remove('mm-detached');

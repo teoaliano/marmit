@@ -17,7 +17,7 @@ describe('registry', () => {
     expect(document.querySelector('.mm .early')).toBeTruthy();
     const css = document.getElementById('marmit-styles')!.textContent!;
     expect(css.indexOf('.a-early{}')).toBeLessThan(css.indexOf('.z-late{}'));
-    expect(css.indexOf('.mm-item')).toBeLessThan(css.indexOf('.a-early{}'));   // the engine's own sheet stays first
+    expect(css.indexOf('.mm-item')).toBeLessThan(css.indexOf('.a-early{}'));
     isl.destroy();
   });
 

@@ -1,4 +1,3 @@
-// Pixel diff of two frame folders made by bench/frames.mjs: share of pixels that differ by more than a small tolerance.
 import puppeteer from 'puppeteer-core';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';

@@ -1,4 +1,3 @@
-/* detachable panels (see detach.ts): window buttons, blob headings, floating windows */
 /* panel heading actions: detach, and in a detached window minimise / dock back / close */
 .mm-pacts { display: flex; gap: 2px; margin: -4px -4px -4px 0; }
 /* the heading's own right-hand content (a value readout, copy/paste) stays right, next to the window buttons */

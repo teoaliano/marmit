@@ -7,5 +7,4 @@ import { use, useIcons } from './registry';
 
 export const allControls = [C.pill, C.segmented, C.toggleSwitch, C.slider, C.stepper, C.swatches, C.thumbs, C.field, C.status, C.avatars, C.progress,
   C.menu, C.select, C.grid, C.command, C.panel, C.color, C.fields, C.anchor, C.pad, C.transition, C.gradient, C.knobs];
-/** registers every control, detachable panels, and every built-in icon by name */
 export function useAll() { use(allControls, detach); useIcons({ ...icons }); }

@@ -1,6 +1,4 @@
-/* Built-in icons: 14×14, drawn with currentColor. Each is its own export (SVG markup), so a bundle keeps only the
-   ones an app imports: `import { icons } from 'marmit'` then `icon: icons.plus`. Any SVG string works as an icon. To
-   use them by name (`icon: 'plus'`), register them with useIcons(icons); the <script> and web-component builds do. */
+/* Each icon is its own export (SVG markup), so a bundle keeps only the ones an app imports. */
 const s = (body: string, w = 1.6) => `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const fill = (body: string) => `<svg viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">${body}</svg>`;
 

@@ -1,6 +1,4 @@
-/* What an app ships, per usage: each scenario is bundled from the built package (dist/vanilla, ESM) the way an app's
-   bundler would, minified, and measured gzipped and brotli'd. With --check, fails when a scenario passes its budget.
-   npm run size */
+/* Bundles each usage the way an app's bundler would, so the numbers include tree-shaking. */
 import { build } from 'esbuild';
 import { gzipSync, brotliCompressSync, constants } from 'node:zlib';
 import { fileURLToPath } from 'node:url';

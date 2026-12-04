@@ -388,7 +388,6 @@ const panelB: Build = (c, ctx) => {
 /* the bar's basics, always there */
 const CORE: Partial<Record<IslandItemType, Build>> = { button, separator, spacer, label, search, custom };
 
-/* ---------- the rest: register what you use, e.g. use(slider, menu, color) ---------- */
 const def = (type: IslandItemType, build: Build, css?: Sheet[]): Control => ({ type, build, css });
 /* each sheet's rank keeps the order they had as one stylesheet: the controls' rules (10–24) came after the engine's,
    detachable panels (30, in detach.ts) after those, then the editors' sheets (40–47) */

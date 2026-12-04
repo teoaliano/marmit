@@ -25,16 +25,13 @@
   for (let i = 0; i < CARDS; i++) html += `<div class="card"><h3>Card ${i}</h3><p>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod.</p><ul><li>One</li><li>Two</li><li>Three</li></ul></div>`;
   app.innerHTML = html;
 
-  // frame probe: rAF timestamps, read back by the bench
   window.__frames = [];
   window.__probe = false;
   function f(t) { if (window.__probe) window.__frames.push(t); requestAnimationFrame(f); } f.__probe = true; requestAnimationFrame(f);
 
-  // long tasks
   window.__long = [];
   try { new PerformanceObserver(l => l.getEntries().forEach(e => window.__long.push(e.duration))).observe({ type: 'longtask', buffered: true }); } catch {}
 
-  // a host animation the app runs on its own (used by the interference test): 300 boxes moved from JS each frame
   window.__hostAnim = n => {
     const els = Array.from({ length: n }, () => { const d = document.createElement('div'); d.className = 'mover'; document.body.append(d); return d; });
     let on = true;

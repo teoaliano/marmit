@@ -31,13 +31,11 @@ export function use(...items: (Control | Feature | (Control | Feature)[])[]) {
 export const registered = (type: string) => defs[type];
 export const featureOf = (name: string) => feats[name];
 
-/* ---------- icons by name ---------- */
 const named: Record<string, string> = {};
 /** Lets string slots name icons: `useIcons(icons)` or `useIcons({ star: '<svg…>' })`, then `icon: 'star'`. */
 export function useIcons(set: Record<string, string>) { Object.assign(named, set); }
 
 const tpl = typeof document !== 'undefined' ? document.createElement('template') : null;
-/** a string slot: a registered icon name, SVG markup, or plain text */
 export function stringSlot(v: string, into: HTMLElement) {
   if (named[v]) { into.innerHTML = named[v]; return; }
   if (/^\s*<svg[\s>]/i.test(v) && tpl) {

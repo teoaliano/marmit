@@ -10,7 +10,6 @@ const text = () => [...sheets].sort((a, b) => a[1] - b[1]).map(s => s[0]).join('
 /** the engine's own stylesheet (controls bring theirs when registered) */
 export const styles: string = base;
 
-/** adds a control's sheet: into the live <style> if the page already has one, else at the next injectStyles */
 export function addSheet([rank, css]: Sheet) {
   if (sheets.has(css)) return;
   sheets.set(css, rank);

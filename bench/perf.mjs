@@ -1,5 +1,3 @@
-// Measures what Marmit costs a host page: bundle weight, load, mount, idle, and every animated interaction, on a
-// fast desktop and on an emulated low-end phone. Run `npm run build` first, then `node bench/perf.mjs [--json out.json]`.
 import puppeteer from 'puppeteer-core';
 import { fileURLToPath } from 'node:url';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -15,11 +13,9 @@ const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const r1 = v => Math.round(v * 10) / 10;
 
-/* ---------------- bundle ---------------- */
 const size = f => { const b = readFileSync(f); return { raw: b.length, gzip: gzipSync(b, { level: 9 }).length, brotli: brotliCompressSync(b).length }; };
 const bundle = { js: size(lib), css: size(css) };
 
-/* ---------------- devices ---------------- */
 const PROFILES = {
   desktop: { viewport: { width: 1280, height: 800, deviceScaleFactor: 2 }, cpu: 1 },
   'low-end phone': { viewport: { width: 390, height: 844, deviceScaleFactor: 3, isMobile: true, hasTouch: false }, cpu: 6 },
@@ -30,7 +26,6 @@ const browser = await puppeteer.launch({
   headless: 'new', args: ['--hide-scrollbars', '--enable-gpu', '--use-angle=metal', '--ignore-gpu-blocklist', '--enable-precise-memory-info'],
 });
 
-/* ---------------- trace: main-thread self time by kind, plus raster and GPU ---------------- */
 const KIND = n =>
   /^(FunctionCall|EvaluateScript|FireAnimationFrame|EventDispatch|TimerFire|RunMicrotasks|v8\.|V8\.|MinorGC|MajorGC|GCEvent|BlinkGC)/.test(n) ? 'script'
   : /^(UpdateLayoutTree|RecalculateStyles|ScheduleStyleRecalculation|ParseAuthorStyleSheet)/.test(n) ? 'style'
@@ -41,12 +36,10 @@ function digest(trace) {
   const ev = trace.traceEvents;
   const names = {}; for (const e of ev) if (e.name === 'thread_name') names[e.pid + ':' + e.tid] = e.args.name;
   const pnames = {}; for (const e of ev) if (e.name === 'process_name') pnames[e.pid] = e.args.name;
-  // the page's main thread: the renderer main with the most events
   const counts = {}; for (const e of ev) if (names[e.pid + ':' + e.tid] === 'CrRendererMain' && e.ph === 'X') counts[e.pid + ':' + e.tid] = (counts[e.pid + ':' + e.tid] || 0) + 1;
   const main = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0];
   const out = { script: 0, style: 0, layout: 0, paint: 0, composite: 0, raster: 0, gpu: 0 };
   const mainEv = ev.filter(e => e.ph === 'X' && e.dur && e.pid + ':' + e.tid === main && KIND(e.name)).sort((a, b) => a.ts - b.ts || b.dur - a.dur);
-  // self time: subtract children of the same thread
   const stack = [];
   for (const e of mainEv) {
     while (stack.length && stack.at(-1).ts + stack.at(-1).dur <= e.ts) stack.pop();
@@ -130,7 +123,6 @@ async function run(profileName) {
   // baseline: the same page with no toolbar mounted (library not even loaded)
   await measure('BASELINE idle (5 s)', () => wait(5000));
   await measure('BASELINE mouse moving over the app', async () => { for (let i = 0; i < 180; i++) { await page.mouse.move(100 + (i * 7) % 900, 200 + (i * 13) % 300); await wait(16); } });
-  /* ---- load + mount ---- */
   await gc(); let m0 = await metrics();
   await page.addScriptTag({ path: lib });
   let m1 = await metrics();
@@ -199,13 +191,11 @@ async function run(profileName) {
 
   for (const [name, fn] of Object.entries(scenarios)) if (!only || only.some(o => name.includes(o))) await measure(name, fn);
 
-  /* ---- A/B: what the goo filter and the shadows cost, on the panel scenario ---- */
   const ab = async (label, setup, undo) => { await page.evaluate(setup); await measure('panel, ' + label, scenarios['open + close panel']); await page.evaluate(undo); };
   await ab('goo blur off', () => islands.dock.update({ physics: { blur: 0 } }), () => islands.dock.update({ physics: { blur: 7 } }));
   await ab('shadows off', () => { const s = document.createElement('style'); s.id = 'noshadow'; s.textContent = '.mm-goo,.mm-crisp,.mm-crisp.solo{filter:none!important}'; document.head.append(s); }, () => document.getElementById('noshadow').remove());
   await ab('goo + shadows off', () => { islands.dock.update({ physics: { blur: 0 } }); const s = document.createElement('style'); s.id = 'noshadow'; s.textContent = '.mm-goo,.mm-crisp,.mm-crisp.solo{filter:none!important}'; document.head.append(s); }, () => { islands.dock.update({ physics: { blur: 7 } }); document.getElementById('noshadow').remove(); });
 
-  /* ---- interference: the host's own JS animation, alone, then while the toolbar animates ---- */
   const host = async (label, during) => {
     await page.evaluate(() => { window.__stopHost = window.__hostAnim(300); });
     await wait(400);
@@ -220,7 +210,7 @@ async function run(profileName) {
     await host('host animation + panel open/close', async () => { await page.mouse.click(...await center(dock('Insert'))); await wait(1100); await page.keyboard.press('Escape'); await wait(1100); }),
   ];
 
-  /* ---- many islands (a panel of slider rows is N islands): mount cost and per-mousemove cost scale with N ---- */
+  // a panel of slider rows is N islands: mount and per-mousemove cost scale with N
   results.scale = [];
   for (const n of [1, 10, 30]) {
     await gc();
@@ -230,14 +220,13 @@ async function run(profileName) {
       for (let i = 0; i < n; i++) { const c = document.createElement('div'); box.append(c); made.push(Marmit.createIsland({ mode: 'inline', container: c, items: [{ type: 'slider', id: 'v', label: 'v', value: 50 }] })); }
       const mount = performance.now() - t0;
       await new Promise(r => setTimeout(r, 800));
-      // dispatch synthetic pointermoves anywhere on the page: every island listens on window
-            made.forEach(m => m.destroy()); box.remove();
+      made.forEach(m => m.destroy()); box.remove();
       return { n, mountMs: Math.round(mount * 10) / 10, perIslandMs: Math.round(mount / n * 100) / 100 };
     }, n);
     results.scale.push(r);
   }
 
-  /* ---- pointermove anywhere on the page: a collapsible docked island hit-tests every move ---- */
+  // a collapsible docked island hit-tests every pointermove anywhere on the page
   results.pointermove = await page.evaluate(() => {
     const app = document.getElementById('app'), cards = app.children;
     const run = (dirty, on) => {
@@ -255,7 +244,6 @@ async function run(profileName) {
     return { cleanLayoutUs: us(withIsl.clean - without.clean), dirtyLayoutUs: us(withIsl.dirty - without.dirty), dirtyBaselineUs: us(without.dirty) };
   });
 
-  /* ---- leaks: mount and destroy 40 times ---- */
   await page.evaluate(() => Object.values(islands).forEach(i => i.destroy()));
   await gc(); m0 = await metrics();
   await page.evaluate(() => { for (let i = 0; i < 40; i++) { window.__mount('both'); Object.values(islands).forEach(x => x.destroy()); } });
@@ -266,7 +254,7 @@ async function run(profileName) {
   return results;
 }
 
-/* ---- host page size: every animated frame repaints the whole document, so cost grows with the host's DOM ---- */
+// every animated frame repaints the whole document, so cost grows with the host's DOM
 async function hostSize() {
   const out = [];
   for (const [pname, cpu] of [['desktop', 1], ['low-end phone', 6]]) for (const cards of [200, 2000]) {

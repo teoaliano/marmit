@@ -28,9 +28,6 @@ interface SlotRec { value: unknown; into: HTMLElement; cleanup?: () => void; hos
 
 let seq = 0;
 
-/* Web fonts that finish loading change the items' widths. One listener for every island, and an event rather than
-   `document.fonts.ready`, which makes the browser work out the page's style on the spot (once per island it was the
-   largest part of mounting one). Fonts already loaded need nothing: islands measure in their first frame. */
 /* the canvas renderer's two scratch layers (the sharp shapes, the melting ones), shared by every island: frames are
    drawn one island at a time, so one pair is enough, grown to the largest island */
 let scratch: [CanvasRenderingContext2D, CanvasRenderingContext2D] | null | undefined;
@@ -55,6 +52,9 @@ function hookInput() {
   for (const t of ['pointerdown', 'pointerup', 'click', 'keydown', 'keyup']) addEventListener(t, onInput, { capture: true, passive: true });
 }
 
+/* Web fonts that finish loading change the items' widths. One listener for every island, and an event rather than
+   `document.fonts.ready`, which makes the browser work out the page's style on the spot (once per island it was the
+   largest part of mounting one). Fonts already loaded need nothing: islands measure in their first frame. */
 const fontWaiters = new Set<() => void>();
 let fontsHooked = false;
 // module level on purpose: made inside onFontsLoaded it would share that call's scope and keep the first island alive
@@ -169,7 +169,7 @@ export function createIsland(input: IslandOptions): IslandController {
   const slots = new Map<string, SlotRec>();
 
   /** this island has something to draw: it runs its frames until it settles. Islands at rest skip the shared loop's
-      frames entirely (one island moving used to make every island on the page simulate and redraw) */
+      frames entirely, so one island moving does not make every island on the page simulate and redraw */
   let active = true, lookRun = -1, rootRect: DOMRect | null = null, rectAt = 0;
   const kick = () => { active = true; kickLoop(); };
   const K = () => ph.stiffness, Z = () => ph.damping / (2 * Math.sqrt(ph.stiffness));
@@ -485,7 +485,6 @@ export function createIsland(input: IslandOptions): IslandController {
   panelEl.addEventListener('pointerenter', () => { if (hoverC) clearTimeout(hoverT); });
   panelEl.addEventListener('pointerleave', e => { if (hoverC && e.pointerType === 'mouse') hoverIntent(hoverC, false); });
 
-  /* ---------------- detached panels (opt-in: use(detach), see detach.ts) ---------------- */
   const dt = (featureOf('detach') as typeof Detach | undefined)?.make({
     gid, root, panelEl, themeVars: Object.values(THEME_VARS),
     isOpen: c => openC === c,
@@ -926,7 +925,6 @@ export function createIsland(input: IslandOptions): IslandController {
     sizeRoot();
   }
 
-  /* ---------------- canvas material ---------------- */
   const rrect = (c: CanvasRenderingContext2D, x: number, y: number, w: number, ht: number, r: number) => {
     r = Math.max(0, Math.min(r, w / 2, ht / 2));
     c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + ht, r); c.arcTo(x + w, y + ht, x, y + ht, r); c.arcTo(x, y + ht, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();

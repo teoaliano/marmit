@@ -61,7 +61,7 @@
 .mm-dragging .mm-ghost { opacity: .3; }
 .mm-dragging .mm-ghost.near { opacity: 1; border-style: solid; }
 
-/* ---------- items on the bar (the basics; every other control brings its own sheet, see src/core/css) ---------- */
+/* the basics; every other control brings its own sheet (see src/core/css) */
 .mm-item { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: auto; white-space: nowrap; user-select: none; -webkit-user-select: none; will-change: transform; }
 .mm-item[hidden] { display: none !important; }
 .mm-item.disabled { opacity: .35; pointer-events: none; }

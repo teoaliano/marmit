@@ -1,5 +1,4 @@
-// The frame harness behind frames.mjs and frames-pointer.mjs: Chrome on host.html with a fake clock, so frame N of an
-// interaction is the same picture on every run. openHost() returns the browser, the page and the helpers a scene uses.
+// Fake clock, so frame N of an interaction is the same picture on every run.
 import puppeteer from 'puppeteer-core';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';

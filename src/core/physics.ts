@@ -174,7 +174,7 @@ export const dip = (dist: number, depth: number, width: number) => {
   return depth * Math.exp(-.5 * q * q);
 };
 
-/* ---------- one animation loop for every island on the page, running only while something moves ---------- */
+// one animation loop for every island on the page, running only while something moves
 /** read() runs for every island before any tick(): measurements (which force a layout once the page has changed)
     all happen first, then all the writes, so a page with many islands lays out once a frame, not once per island */
 export interface System { read?(): void; tick(h: number, n: number): boolean }

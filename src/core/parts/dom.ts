@@ -109,7 +109,6 @@ export const markTip = (el: HTMLElement, tip: unknown, name?: unknown) => {
   if (typeof tip === 'string' && tip) { el.dataset.mmTip = tip; if (typeof name === 'string' && name) el.dataset.mmTipLabel = name; else delete el.dataset.mmTipLabel; }
   else { delete el.dataset.mmTip; delete el.dataset.mmTipLabel; }
 };
-/** an icon span from SVG markup (see icons.ts) */
 export const ic = (svg: string) => { const s = h('span', 'mm-ic'); s.innerHTML = svg; return s; };
 export const opt = (o: OptionInput): Option => typeof o === 'string' ? { value: o, label: o } : { ...o, label: o.label ?? o.value };
 
