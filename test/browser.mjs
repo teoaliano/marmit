@@ -87,6 +87,18 @@ const grown = await page.evaluate(() => new Promise(res => {
 }));
 console.log('panel opened at mount starts', Math.round(grown), 'px from its trigger');
 if (!(grown < 60)) errors.push('a panel opened at mount did not grow from its trigger');
+// the canvas bar follows a theme change made by the page's own CSS while the island is at rest
+const recolour = await page.evaluate(async () => {
+  const cv = document.querySelector('.mm[aria-label="Canvas tools"] .mm-cv'); if (!cv) return 'dom renderer';
+  const red = () => { const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; for (let i = 0; i < d.length; i += 4) if (d[i + 3] === 255 && d[i] === 255 && !d[i + 1] && !d[i + 2]) return true; return false; };
+  const css = document.createElement('style'); css.textContent = 'html.lr-red .mm { --mm-bar: #f00 }'; document.head.append(css);
+  await new Promise(r => setTimeout(r, 1500));
+  document.documentElement.classList.add('lr-red'); await new Promise(r => setTimeout(r, 300));
+  const on = red(); document.documentElement.classList.remove('lr-red'); css.remove(); await new Promise(r => setTimeout(r, 300));
+  return on && !red() ? 'ok' : 'stale';
+});
+console.log('page CSS theme change at rest:', recolour);
+if (recolour === 'stale') errors.push('the canvas bar ignored a theme change from page CSS');
 console.log('values', JSON.stringify(await page.evaluate(() => ({ r2: islands.r2.values(), r3: islands.r3.values() }))));
 console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'no page errors');
 await browser.close();

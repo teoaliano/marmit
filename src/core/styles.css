@@ -43,6 +43,7 @@
 .mm-crisp.solo { filter: drop-shadow(0 8px 14px var(--mm-shadow)); }
 /* canvas mode: the material is one canvas, moved by transform; a probe reads the theme colours for it */
 .mm-probe { display: none; color: var(--mm-bar); background-color: var(--mm-shadow); }
+.mm-watch { position: absolute; left: 0; top: 0; width: 0; height: 0; visibility: hidden; pointer-events: none; color: var(--mm-bar); background-color: var(--mm-shadow); transition: color 1ms step-end, background-color 1ms step-end; }
 /* one transparent pixel whose colour flips after an input, so the frame counts as painted (see inputSeq in island.ts) */
 .mm-nudge { position: absolute; left: 0; top: 0; width: 1px; height: 1px; pointer-events: none; background: rgb(0 0 0 / 0); }
 .mm-nudge.on { background: rgb(0 0 0 / .004); }

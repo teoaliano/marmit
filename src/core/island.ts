@@ -129,7 +129,10 @@ export function createIsland(input: IslandOptions): IslandController {
   const probe = h('span', 'mm-probe'), nudge = h('i', 'mm-nudge', { 'aria-hidden': 'true' });
   let seenInput = inputSeq, nudgeOn = false, hovFrames = 0;
   if (cv) hookInput();
-  if (cv) { root.classList.add('mm-cvmode'); root.append(filterSvg, probe, nudge, ...ghosts, cv, hit, panelEl, itemsWrap, closeBtn, tab, tip); }
+  /* the page's CSS can change the theme at any time (a dark-mode class, a late stylesheet): the canvas has no CSS to
+     follow, so a watcher with an instant transition on the theme colours reports each change (see resolveLook) */
+  const watch = h('i', 'mm-watch', { 'aria-hidden': 'true' });
+  if (cv) { root.classList.add('mm-cvmode'); root.append(filterSvg, probe, watch, nudge, ...ghosts, cv, hit, panelEl, itemsWrap, closeBtn, tab, tip); }
   else root.append(filterSvg, probe, ...ghosts, goo, crisp, drop2, panelEl, itemsWrap, closeBtn, tab, tip);
   container.append(root);
 
@@ -933,10 +936,13 @@ export function createIsland(input: IslandOptions): IslandController {
   let sigPrev: number[] = [], sigCur: number[] = [], lookSeq = 0;
   /** the theme colours as the canvas needs them: resolved from the custom properties by a hidden probe */
   function resolveLook() {
-    if (!cv) return;
+    if (!cv) return false;
     const cs = getComputedStyle(probe);
-    if (cs.color !== barColor || cs.backgroundColor !== shadowColor) { barColor = cs.color; shadowColor = cs.backgroundColor; lookSeq++; }
+    if (cs.color === barColor && cs.backgroundColor === shadowColor) return false;
+    barColor = cs.color; shadowColor = cs.backgroundColor; lookSeq++;
+    return true;
   }
+  watch.addEventListener('transitionend', () => { if (resolveLook()) kick(); });
   function paintCanvas(at: (s: number) => [number, number, number], segs: number, dentOff: (s: number) => number, boxes: Box[], sc: Scene, gb: [number, number, number, number]) {
     const dpr = devicePixelRatio || 1, pad = Math.max(ph.blur * 3 + 16, 40);
     const X0 = gb[0] - pad, Y0 = gb[1] - pad, W = gb[2] - gb[0] + 2 * pad, Hh = gb[3] - gb[1] + 2 * pad;
