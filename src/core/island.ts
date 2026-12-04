@@ -350,6 +350,8 @@ export function createIsland(input: IslandOptions): IslandController {
     if (docked) return NORMALS[side];
     return hz() ? [0, pSign] : [pSign, 0];
   }
+  /** which way the open panel grows from the bar: away from the docked edge, or to the roomier side inline */
+  const openSign = () => docked ? (horiz(side) ? NORMALS[side][1] : NORMALS[side][0]) : inlineSign();
   function inlineSign() {
     const pd = o.panelDirection, r = root.getBoundingClientRect();
     if (hz()) {
@@ -433,19 +435,25 @@ export function createIsland(input: IslandOptions): IslandController {
     const wasClosed = !fromC;
     openC?.trigger?.setAttribute('aria-expanded', 'false');
     openC = fromC = c;
-    pSign = docked ? (horiz(side) ? NORMALS[side][1] : NORMALS[side][0]) : inlineSign();
+    pSign = openSign();
     ctls.forEach(x => !dt?.has(x) && x.pc?.classList.toggle('on', x === c));
     c.trigger?.setAttribute('aria-expanded', 'true');
     panelEl.classList.add('on');
     const focusEl = c.panel.onOpen?.(c.pc);
     measurePanel();
-    if (wasClosed) {
-      const keep = openC; openC = null; panelTargets(); [PT, PE, PB, PD, NX].forEach(s => s.snap()); openC = keep;
-    }
+    if (wasClosed) snapPanelShut();
     panelTargets();
     if (focusEl && (kbd || c.type === 'command')) focusEl.focus({ preventScroll: true });
     o.onOpenChange?.(c.cfg.id ?? c.key);
     kick();
+  }
+  /** the panel's springs start from its trigger, as a closed panel, and grow out of it from there */
+  function snapPanelShut() { const keep = openC; openC = null; panelTargets(); [PT, PE, PB, PD, NX].forEach(s => s.snap()); openC = keep; }
+  /** a panel opened before the island's first frame grew from items that weren't placed yet: start it again from
+      where its trigger really is */
+  function restartPanel() {
+    sim(0); settle(); render();
+    if (openC) { pSign = openSign(); snapPanelShut(); panelTargets(); }
   }
   function closePanel(focusTrigger = false) {
     hidePTip();
@@ -1009,7 +1017,7 @@ export function createIsland(input: IslandOptions): IslandController {
       if (measured) {
         measured = false; layout();
         // the first measurement places the bar where it docks, at its real length (nothing to animate from yet)
-        if (!placed) { placed = true; if (docked) jump(side); }
+        if (!placed) { placed = true; if (docked) jump(side); if (fromC) restartPanel(); }
         sizeRoot();
       }
       for (let i = 0; i < n; i++) sim(h_);
