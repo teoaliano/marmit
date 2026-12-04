@@ -1,0 +1,6 @@
+.mm-ring { width: 32px; height: 32px; border: 0; padding: 0; background: none; display: grid; place-items: center; font-size: 9px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mm-ring.clickable { cursor: pointer; }
+.mm-ring svg { width: 28px; height: 28px; transform: rotate(-90deg); grid-area: 1 / 1; }
+.mm-ring circle { stroke-width: 2.5; fill: none; stroke: var(--mm-track); }
+.mm-ring circle.arc { stroke: var(--mm-accent); transition: stroke-dashoffset .3s var(--mm-ease); }
+.mm-ring span { grid-area: 1 / 1; }

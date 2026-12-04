@@ -1,0 +1,80 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>marmit perf host</title>
+<style>
+  body { margin: 0; font: 14px system-ui, sans-serif; background: #f4f4f5; color: #18181b; }
+  /* a stand-in "app": a grid of cards, about 1,600 elements, so style, layout and paint have real work to share */
+  #app { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; padding: 16px; }
+  .card { background: #fff; border-radius: 10px; padding: 12px; box-shadow: 0 1px 2px rgb(0 0 0 / .08); }
+  .card h3 { margin: 0 0 6px; font-size: 14px; } .card p { margin: 0; color: #52525b; font-size: 12px; line-height: 1.4; }
+  .card ul { margin: 6px 0 0; padding-left: 16px; font-size: 12px; }
+  #inl { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 10; }
+  .mover { position: fixed; width: 12px; height: 12px; border-radius: 3px; background: #6366f1; top: 0; left: 0; will-change: transform; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="inl"></div>
+<script>
+  const app = document.getElementById('app');
+  let html = '';
+  const CARDS = +(new URLSearchParams(location.search).get('cards') || 200);
+  for (let i = 0; i < CARDS; i++) html += `<div class="card"><h3>Card ${i}</h3><p>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod.</p><ul><li>One</li><li>Two</li><li>Three</li></ul></div>`;
+  app.innerHTML = html;
+
+  // frame probe: rAF timestamps, read back by the bench
+  window.__frames = [];
+  window.__probe = false;
+  function f(t) { if (window.__probe) window.__frames.push(t); requestAnimationFrame(f); } f.__probe = true; requestAnimationFrame(f);
+
+  // long tasks
+  window.__long = [];
+  try { new PerformanceObserver(l => l.getEntries().forEach(e => window.__long.push(e.duration))).observe({ type: 'longtask', buffered: true }); } catch {}
+
+  // a host animation the app runs on its own (used by the interference test): 300 boxes moved from JS each frame
+  window.__hostAnim = n => {
+    const els = Array.from({ length: n }, () => { const d = document.createElement('div'); d.className = 'mover'; document.body.append(d); return d; });
+    let on = true;
+    function step(t) { if (!on) return; els.forEach((e, i) => { e.style.transform = `translate(${(Math.sin(t / 600 + i) * .5 + .5) * innerWidth}px,${(Math.cos(t / 700 + i * 1.3) * .5 + .5) * innerHeight}px)`; }); requestAnimationFrame(step); } step.__probe = true; requestAnimationFrame(step);
+    return () => { on = false; els.forEach(e => e.remove()); };
+  };
+
+  window.__mount = (kind) => {
+    const renderer = new URLSearchParams(location.search).get('renderer') || 'auto';
+    const createIsland = o => Marmit.createIsland({ renderer, ...o });
+    const t0 = performance.now();
+    const islands = {};
+    if (kind === 'dock' || kind === 'both') {
+      islands.dock = createIsland({
+        side: 'bottom', collapsible: true, label: 'Dock',
+        items: [
+          { type: 'grid', id: 'insert', label: 'Insert', icon: 'plus', items: [
+            { label: 'Text', icon: 'text' }, { label: 'Image', icon: 'image' }, { label: 'Shape', icon: 'shape' },
+            { label: 'Frame', icon: 'frame' }, { label: 'Sticky', icon: 'sticky' }, { label: 'Embed', icon: 'embed' } ] },
+          { type: 'color', id: 'fill', label: 'Fill', icon: 'palette' },
+          { type: 'button', id: 'undo', label: 'Undo', icon: 'undo' },
+          { type: 'button', id: 'redo', label: 'Redo', icon: 'redo' },
+          { type: 'separator' },
+          { type: 'slider', id: 'size', label: 'Size', min: 0, max: 100, value: 50 },
+          { type: 'separator' },
+          { type: 'search', id: 'q', placeholder: 'Search' },
+        ],
+      });
+    }
+    if (kind === 'inline' || kind === 'both') {
+      islands.inl = createIsland({ mode: 'inline', container: document.getElementById('inl'), items: [
+        { type: 'button', label: 'Add', icon: 'plus', variant: 'primary' },
+        { type: 'button', label: 'Undo', icon: 'undo' },
+        { type: 'separator' },
+        { type: 'search', id: 's', placeholder: 'Search' },
+      ] });
+    }
+    window.__mountMs = performance.now() - t0;
+    window.islands = islands;
+  };
+</script>
+</body>
+</html>

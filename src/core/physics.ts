@@ -148,6 +148,25 @@ export function outline(at: (s: number) => [number, number, number], r: (s: numb
   return `M${top.join('L')}A${r1} ${r1} 0 0 1 ${bot[n]}L${bot.reverse().join('L')}A${r0} ${r0} 0 0 1 ${top[0]}Z`;
 }
 
+/** The same outline as `outline`, traced straight into a canvas path (no string to build or parse every frame). */
+export function outlinePath(p: CanvasPath, at: (s: number) => [number, number, number], r: (s: number) => number, n: number, off: (s: number) => number = () => 0) {
+  n = Math.max(2, Math.min(400, n | 0));
+  const bx: number[] = [], by: number[] = [];
+  let a0 = 0, c0x = 0, c0y = 0, a1 = 0, c1x = 0, c1y = 0;
+  for (let i = 0; i <= n; i++) {
+    const s = i / n, [x, y, a] = at(s), w = r(s), o = off(s), sx = -Math.sin(a), sy = Math.cos(a);
+    if (i === 0) { p.moveTo(x + sx * (o - w), y + sy * (o - w)); a0 = a; c0x = x + sx * o; c0y = y + sy * o; }
+    else p.lineTo(x + sx * (o - w), y + sy * (o - w));
+    bx.push(x + sx * (o + w)); by.push(y + sy * (o + w));
+    if (i === n) { a1 = a; c1x = x + sx * o; c1y = y + sy * o; }
+  }
+  // round end caps: from the top edge round the front to the bottom edge, and back round the start
+  p.arc(c1x, c1y, Math.max(0, r(1)), a1 - Math.PI / 2, a1 + Math.PI / 2, false);
+  for (let i = n; i >= 0; i--) p.lineTo(bx[i], by[i]);
+  p.arc(c0x, c0y, Math.max(0, r(0)), a0 + Math.PI / 2, a0 + Math.PI * 1.5, false);
+  p.closePath();
+}
+
 /** The press dent: one round curve, deepest under the button and easing out either side. */
 export const dip = (dist: number, depth: number, width: number) => {
   if (!depth) return 0;
@@ -156,18 +175,25 @@ export const dip = (dist: number, depth: number, width: number) => {
 };
 
 /* ---------- one animation loop for every island on the page, running only while something moves ---------- */
-export interface System { tick(h: number, n: number): boolean }
+/** read() runs for every island before any tick(): measurements (which force a layout once the page has changed)
+    all happen first, then all the writes, so a page with many islands lays out once a frame, not once per island */
+export interface System { read?(): void; tick(h: number, n: number): boolean }
 const systems = new Set<System>();
-let raf = 0, last = 0;
+let raf = 0, last = 0, run = 0;
+/** counts the runs of the shared loop (each starts when something moves after everything was still) */
+export const runId = () => run;
 export function addSystem(s: System) { systems.add(s); }
 export function removeSystem(s: System) { systems.delete(s); }
 export function kick() {
-  if (!raf && typeof requestAnimationFrame !== 'undefined') { last = performance.now(); raf = requestAnimationFrame(loop); }
+  if (!raf && typeof requestAnimationFrame !== 'undefined') { last = performance.now(); run++; raf = requestAnimationFrame(loop); }
 }
 function loop(now: number) {
   const dt = clamp((now - last) / 1000, 0, .04); last = now;
   const n = Math.max(1, Math.ceil(dt * 240)), h = dt / n;
   let live = false;
+  for (const s of systems) {
+    try { s.read?.(); } catch (err) { console.error('[marmit]', err); }
+  }
   for (const s of systems) {
     try { if (s.tick(h, n)) live = true; } catch (err) { console.error('[marmit]', err); }
   }

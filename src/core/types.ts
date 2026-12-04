@@ -2,7 +2,7 @@ export type Side = 'top' | 'right' | 'bottom' | 'left';
 
 /**
  * Anything that can be drawn into a slot (an icon, a panel's content, a custom item):
- * - a string: a built-in icon name (`'plus'`), SVG markup (`'<svg…>'`), or plain text
+ * - a string: SVG markup (`'<svg…>'`, e.g. `icons.plus`), an icon name registered with useIcons(), or plain text
  * - a DOM Node (Solid JSX elements are Nodes, so they work as-is)
  * - a function `(el) => cleanup | Node | void` that renders into the element it is given
  * - anything else (a React element, a Vue VNode, `{ component, props }` for Svelte) is handed to the framework adapter
@@ -196,7 +196,7 @@ interface TriggerBase extends Base {
   /** Open the panel on hover as well as on click (default 'click'). A click while hover-opened pins it open. */
   openOn?: 'click' | 'hover';
   /** Show a detach button in the panel heading: the panel then floats free of the bar, and can be dragged around,
-      minimised, docked back or closed (default true). */
+      minimised, docked back or closed (default true once detaching is registered with use(detach)). */
   detachable?: boolean;
 }
 
@@ -447,6 +447,9 @@ export interface IslandOptions {
   zIndex?: number;
   /** Inject the stylesheet into the document head (default true). Set false if you import `marmit/styles.css`. */
   injectStyles?: boolean;
+  /** How the material is drawn. `auto` (default) uses a canvas where the browser supports canvas filters, which keeps
+   *  animation frames from repainting the host page; `dom` always uses SVG and CSS layers. Read at creation. */
+  renderer?: 'auto' | 'dom';
   onChange?: (id: string, value: unknown, values: Record<string, unknown>) => void;
   /** Buttons, pills, menu entries, grid tiles and commands: `entry` is the chosen entry's id (or label). */
   onAction?: (id: string, entry?: string) => void;

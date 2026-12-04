@@ -1,0 +1,6 @@
+.mm-seg { position: relative; display: flex; height: 32px; border-radius: 999px; background: var(--mm-tint); }
+.mm-seg button { position: relative; z-index: 1; border: 0; background: none; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--mm-muted);
+  border-radius: 999px; transition: color .2s ease-out; }
+.mm-seg button:hover { color: var(--mm-ink); }
+.mm-seg button .mm-ic { width: 14px; height: 14px; }
+.mm-seg-thumb { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 999px; background: var(--mm-accent); transition: transform .3s var(--mm-ease), width .3s var(--mm-ease); }

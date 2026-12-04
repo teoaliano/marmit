@@ -5,6 +5,7 @@
   "type": "module",
   "sideEffects": [
     "./dist/element/register.js",
+    "./src/element/register.ts",
     "*.css"
   ],
   "main": "./dist/index.cjs",
@@ -71,12 +72,14 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "rm -rf dist && tsup && cat src/core/styles.css src/core/parts/num.css src/core/parts/slider.css src/core/parts/fields.css src/core/parts/anchor.css src/core/parts/pad.css src/core/parts/transition.css src/core/parts/gradient.css src/core/parts/color.css > dist/styles.css",
+    "build": "rm -rf dist && tsup && cat src/core/styles.css src/core/css/segmented.css src/core/css/seglit.css src/core/css/switch.css src/core/css/slider.css src/core/css/stepper.css src/core/css/dots.css src/core/css/field.css src/core/css/status.css src/core/css/avatars.css src/core/css/progress.css src/core/css/rows.css src/core/css/tiles.css src/core/css/color.css src/core/css/command.css src/core/css/detach.css src/core/parts/num.css src/core/parts/slider.css src/core/parts/fields.css src/core/parts/anchor.css src/core/parts/pad.css src/core/parts/transition.css src/core/parts/gradient.css src/core/parts/color.css | esbuild --loader=css --minify --log-level=warning > dist/styles.css",
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:browser": "node test/browser.mjs",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "bench": "npm run build && node bench/perf.mjs",
+    "size": "npm run build && node bench/size.mjs --check"
   },
   "peerDependencies": {
     "react": ">=18.0.0",

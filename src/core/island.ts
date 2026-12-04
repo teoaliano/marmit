@@ -1,21 +1,17 @@
 /* The island: one gooey bar that carries controls, opens panels out of itself, melts a search field open, dents when
    pressed, bends when pulled, and can be thrown at any edge of its stage to re-dock there. Framework-free; the adapters
    are thin wrappers round createIsland(). */
-import { addSystem, clamp, crit, dip, isReduced, kick, outline, removeSystem, Spring, spineAt, spineHit, Stick, type Walls } from './physics';
+import { addSystem, clamp, crit, dip, isReduced, kick as kickLoop, outline, outlinePath, removeSystem, runId, Spring, spineAt, spineHit, Stick, type Walls } from './physics';
 import { along, angAt, horiz, makeRoute, RN, slope, type Route, type RouteEnv } from './routes';
 import { createControl, h, isNative, itemKey, updateControl, type Ctl, type Ctx } from './controls';
-import { head, markTip } from './parts/dom';
-import { icons, stringSlot } from './icons';
+import { HEAD_OUT, headFlips, markTip } from './parts/dom';
+import * as I from './icons';
+import { featureOf, stringSlot } from './registry';
+import type { detach as Detach } from './detach';
 import { injectStyles, releaseStyles } from './styles';
 import type { IslandController, IslandItem, IslandOptions, Physics, Side, Slot, Theme, VisibleWhen } from './types';
 
 const H = 40, P = 4, G = 4, B = 32, N = 9;
-/** how far a panel's blob heading (28px pills) pokes out above the body: 20 outside, 8 inside, so with the 2px gap
- *  under the heading the content sits the panel's 10px padding below the body's edge, like every other side */
-const HEAD_OUT = 20;
-/** a blob panel's heading flip: attached and opening downward, its pills go to the far (bottom) edge, leaving the near
- *  edge to the neck. Returns whether it changed. */
-const headFlips = new WeakMap<HTMLElement, (below: boolean) => boolean>();
 const INF: Walls = [-1e9, -1e9, 1e9, 1e9];
 
 export const DEFAULT_PHYSICS: Physics = {
@@ -32,6 +28,45 @@ interface SlotRec { value: unknown; into: HTMLElement; cleanup?: () => void; hos
 
 let seq = 0;
 
+/* Web fonts that finish loading change the items' widths. One listener for every island, and an event rather than
+   `document.fonts.ready`, which makes the browser work out the page's style on the spot (once per island it was the
+   largest part of mounting one). Fonts already loaded need nothing: islands measure in their first frame. */
+/* the canvas renderer's two scratch layers (the sharp shapes, the melting ones), shared by every island: frames are
+   drawn one island at a time, so one pair is enough, grown to the largest island */
+let scratch: [CanvasRenderingContext2D, CanvasRenderingContext2D] | null | undefined;
+function scratchFor(w: number, ht: number) {
+  if (scratch === undefined) {
+    const a = document.createElement('canvas').getContext('2d'), b = document.createElement('canvas').getContext('2d');
+    scratch = a && b ? [a, b] : null;
+  }
+  if (scratch) for (const c of scratch) { if (c.canvas.width < w) c.canvas.width = w; if (c.canvas.height < ht) c.canvas.height = ht; }
+  return scratch;
+}
+
+/* Chrome's Event Timing (behind INP, a Core Web Vital) ends an interaction at the next frame in which the page paints,
+   and a canvas redraw doesn't count as one. An interaction that only animates the canvas would then be reported as
+   lasting until something else on the page happened to paint, seconds later, though the user saw it at once. So after
+   each discrete input, an island that is drawing makes one tiny, invisible paint in its next frame. */
+let inputSeq = 0, inputHooked = false;
+const onInput = () => { inputSeq++; };
+function hookInput() {
+  if (inputHooked || typeof addEventListener === 'undefined') return;
+  inputHooked = true;
+  for (const t of ['pointerdown', 'pointerup', 'click', 'keydown', 'keyup']) addEventListener(t, onInput, { capture: true, passive: true });
+}
+
+const fontWaiters = new Set<() => void>();
+let fontsHooked = false;
+// module level on purpose: made inside onFontsLoaded it would share that call's scope and keep the first island alive
+const fontsDone = () => fontWaiters.forEach(w => w());
+function onFontsLoaded(f: () => void) {
+  const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
+  if (!fonts?.addEventListener) return () => {};
+  if (!fontsHooked) { fontsHooked = true; fonts.addEventListener('loadingdone', fontsDone); }
+  fontWaiters.add(f);
+  return () => { fontWaiters.delete(f); };
+}
+
 export function createIsland(input: IslandOptions): IslandController {
   if (typeof document === 'undefined') throw new Error('[marmit] createIsland needs a DOM (call it in the browser, after mount)');
   let o: IslandOptions = { mode: 'overlay', side: 'bottom', align: 'center', margin: 24, draggable: true, stretchy: true, theme: 'dark', panelDirection: 'auto', ...input };
@@ -45,28 +80,57 @@ export function createIsland(input: IslandOptions): IslandController {
   /* ---------------- DOM ---------------- */
   const gid = `mm-goo-${++seq}`;
   const root = h('div', 'mm', { 'data-mode': mode, role: 'toolbar' });
+  /* The material (bar, goo, droplet, panel body, shadows) is drawn on a canvas where the browser can: a canvas redraw
+     doesn't make the browser repaint the host page, while changing an SVG path or a box's size every frame repaints
+     the whole document (its cost grows with the host's DOM). Where canvas filters are missing (Safari), the original
+     SVG + CSS layers draw it instead. */
+  const cvOk = o.renderer !== 'dom' && typeof CanvasRenderingContext2D !== 'undefined' && 'filter' in CanvasRenderingContext2D.prototype;
+  let cv: HTMLCanvasElement | null = null, g: CanvasRenderingContext2D | null = null;
+  if (cvOk && scratchFor(1, 1)) {
+    cv = h('canvas', 'mm-cv', { 'aria-hidden': 'true' }) as HTMLCanvasElement;
+    g = cv.getContext('2d');
+    if (!g) cv = null;
+  }
   // the goo: blur, then cut alpha at 0.6 (opaque by 0.65). Cutting above the 0.5 midpoint keeps two shapes close
   // together (a panel 10px off the bar) from filling the gap between them with a half-transparent strip.
-  const defs = h('div'); defs.innerHTML = `<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><filter id="${gid}" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="7"/><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -12"/></filter><filter id="${gid}-h" x="-10%" y="-30%" width="120%" height="160%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="3.5"/><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -11"/></filter></svg>`;
+  // Each renderer builds only its own filter (#gid for the DOM layers, #gid-c for the canvas); both use #gid-h.
+  const gooFilter = (id: string) => `<filter id="${id}" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="7"/><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -12"/></filter>`;
+  const defs = h('div'); defs.innerHTML = `<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">${gooFilter(cv ? gid + '-c' : gid)}<filter id="${gid}-h" x="-10%" y="-30%" width="120%" height="160%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="3.5"/><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -11"/></filter></svg>`;
   const filterSvg = defs.firstElementChild as SVGSVGElement, blurEl = filterSvg.querySelector('feGaussianBlur')!;
-  const goo = h('div', 'mm-goo', { 'aria-hidden': 'true' });
-  goo.innerHTML = '<svg><path/></svg>';
-  const gooSvg = goo.firstElementChild as SVGSVGElement, gBar = gooSvg.firstElementChild as SVGPathElement;
-  const blob = () => { const b = h('div', 'mm-blob'); goo.append(b); return b; };
-  const drop = blob(), neck = blob(), pBlob = blob(), tBlob = blob();
-  const crisp = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  crisp.setAttribute('class', 'mm-crisp solo'); crisp.setAttribute('aria-hidden', 'true');
-  crisp.innerHTML = '<path class="mm-bar"/><path class="mm-string"/>';
-  const cBar = crisp.firstElementChild as SVGPathElement, cString = crisp.lastElementChild as SVGPathElement;
-  const drop2 = h('div', 'mm-drop2', { 'aria-hidden': 'true' });
+  // an empty path in the filters' zero-size <svg>, moved after a drag (see onUp): nothing to see or hit
+  const hovPath = filterSvg.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'path'));
+  /* The DOM renderer's layers: the goo (bar outline plus a blob per melting box), the crisp bar and string, and the
+     landed droplet. Only built when the canvas isn't drawing the material; in canvas mode the blobs stay null and
+     are only used as labels in the box list. */
+  let goo!: HTMLElement, gooSvg!: SVGSVGElement, gBar!: SVGPathElement, crisp!: SVGSVGElement, cBar!: SVGPathElement, cString!: SVGPathElement, drop2!: HTMLElement;
+  let drop!: HTMLElement, neck!: HTMLElement, pBlob!: HTMLElement, tBlob!: HTMLElement;
+  if (!cv) {
+    goo = h('div', 'mm-goo', { 'aria-hidden': 'true' });
+    goo.innerHTML = '<svg><path/></svg>';
+    gooSvg = goo.firstElementChild as SVGSVGElement; gBar = gooSvg.firstElementChild as SVGPathElement;
+    const blob = () => { const b = h('div', 'mm-blob'); goo.append(b); return b; };
+    drop = blob(); neck = blob(); pBlob = blob(); tBlob = blob();
+    crisp = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    crisp.setAttribute('class', 'mm-crisp solo'); crisp.setAttribute('aria-hidden', 'true');
+    crisp.innerHTML = '<path class="mm-bar"/><path class="mm-string"/>';
+    cBar = crisp.firstElementChild as SVGPathElement; cString = crisp.lastElementChild as SVGPathElement;
+    drop2 = h('div', 'mm-drop2', { 'aria-hidden': 'true' });
+  }
   const panelEl = h('div', 'mm-panel'); panelEl.style.display = 'none';
   const itemsWrap = h('div', 'mm-items');
   const closeBtn = h('button', 'mm-item mm-btn mm-close', { type: 'button', 'aria-label': 'Close search', tabindex: -1 });
-  closeBtn.innerHTML = `<span class="mm-ic">${icons.close}</span>`;
-  const tab = h('button', 'mm-tab', { type: 'button', 'aria-label': 'Hide toolbar' }); tab.innerHTML = icons.chevron;
+  closeBtn.innerHTML = `<span class="mm-ic">${I.close}</span>`;
+  const tab = h('button', 'mm-tab', { type: 'button', 'aria-label': 'Hide toolbar' }); tab.innerHTML = I.chevron;
   const tip = h('div', 'mm-tip', { role: 'tooltip', id: gid + '-tip' });
   const ghosts = (['top', 'right', 'bottom', 'left'] as Side[]).map(d => { const g = h('div', 'mm-ghost', { 'data-side': d }); return g; });
-  root.append(filterSvg, ...ghosts, goo, crisp, drop2, panelEl, itemsWrap, closeBtn, tab, tip);
+  // canvas mode: the bar's hit area is a capsule moved by transforms only (two round caps and a stretched middle)
+  const hit = h('div', 'mm-hit', { 'aria-hidden': 'true' }), hitM = h('i', 'mm-bar m'), hitL = h('i', 'mm-bar c'), hitR = h('i', 'mm-bar c');
+  hit.append(hitM, hitL, hitR);
+  const probe = h('span', 'mm-probe'), nudge = h('i', 'mm-nudge', { 'aria-hidden': 'true' });
+  let seenInput = inputSeq, nudgeOn = false, hovFrames = 0;
+  if (cv) hookInput();
+  if (cv) { root.classList.add('mm-cvmode'); root.append(filterSvg, probe, nudge, ...ghosts, cv, hit, panelEl, itemsWrap, closeBtn, tab, tip); }
+  else root.append(filterSvg, probe, ...ghosts, goo, crisp, drop2, panelEl, itemsWrap, closeBtn, tab, tip);
   container.append(root);
 
   /* ---------------- state ---------------- */
@@ -95,12 +159,16 @@ export function createIsland(input: IslandOptions): IslandController {
   let collapsed = !!o.collapsed, hovered = false, peek = false, tabFocus = false;
   const hide = new Spring(collapsed ? 1 : 0, .002), tabS = new Spring(collapsed ? 1 : 0, .002), lift = new Spring();
   // misc
-  let kbd = false, gooOn = false, lastRoot = '';
+  let kbd = false, gooOn = false, lastRoot = '', searchMoving = true;
   // inline: when the element's box resizes, the page may move it (a centred parent re-centres it at once). The bar is
   // drawn offset by that move and springs back, so it grows from where it was instead of jumping
   const ancX = new Spring(), ancY = new Spring();
   const slots = new Map<string, SlotRec>();
 
+  /** this island has something to draw: it runs its frames until it settles. Islands at rest skip the shared loop's
+      frames entirely (one island moving used to make every island on the page simulate and redraw) */
+  let active = true, lookRun = -1, rootRect: DOMRect | null = null, rectAt = 0;
+  const kick = () => { active = true; kickLoop(); };
   const K = () => ph.stiffness, Z = () => ph.damping / (2 * Math.sqrt(ph.stiffness));
   const hz = () => docked ? horiz(side) : !(o.side === 'left' || o.side === 'right');
   /** shown: not hidden, and its visibleWhen (if any) matches the current value of the item it watches */
@@ -110,7 +178,9 @@ export function createIsland(input: IslandOptions): IslandController {
     const src = find(w.field), v = src?.value, any = (x: unknown) => (Array.isArray(x) ? x : [x]).some(y => y === v);
     return w.is !== undefined ? any(w.is) : w.not !== undefined ? !any(w.not) : !!v;
   };
-  const vis = () => ctls.filter(shown);
+  /** the shown items, worked out once per frame (and again whenever the items or their values change) */
+  let visCache: Ctl[] | null = null;
+  const visible = () => visCache ??= ctls.filter(shown);
   const env: RouteEnv = { dockAt: d => dockAt(d), get arc() { return ph.arc; }, get corner() { return ph.corner; }, get lift() { return ph.lift; } };
 
   /* ---------------- slots ---------------- */
@@ -168,6 +238,7 @@ export function createIsland(input: IslandOptions): IslandController {
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => relayout()) : null;
   function measure(c: Ctl) { if (c.type !== 'search') c.w = c.fixedW ?? (c.el.offsetWidth || B); }
   function flags(c: Ctl) {
+    visCache = null;
     c.el.hidden = !shown(c);
     c.el.classList.toggle('disabled', !!c.cfg.disabled);
     if (c.el instanceof HTMLButtonElement) c.el.disabled = !!c.cfg.disabled;
@@ -183,7 +254,7 @@ export function createIsland(input: IslandOptions): IslandController {
   function destroyCtl(c: Ctl) {
     if (openC === c || fromC === c) { openC = fromC = null; panelEl.style.display = 'none'; root.classList.remove('mm-raised'); }
     if (sCtl === c) sCtl = null;
-    const fl = floats.get(c); if (fl) { fl.win.remove(); floats.delete(c); if (!floats.size) floatRoot.remove(); }
+    dt?.remove(c);
     ro?.unobserve(c.el); if (c.pc) ro?.unobserve(c.pc); c.el.remove(); c.pc?.remove(); sW.delete(c); dropSlots(c.key + '/'); c.destroy?.();
   }
   function setItems(items: IslandItem[]) {
@@ -191,7 +262,7 @@ export function createIsland(input: IslandOptions): IslandController {
     items.forEach((cfg, i) => {
       const key = itemKey(cfg, i);
       let c = old.get(key);
-      if (c && c.type === cfg.type && (c.cfg as { variant?: string }).variant === (cfg as { variant?: string }).variant) { old.delete(key); updateControl(c, cfg); if (c.pc && (openC === c || floats.has(c))) panelHead(c); }
+      if (c && c.type === cfg.type && (c.cfg as { variant?: string }).variant === (cfg as { variant?: string }).variant) { old.delete(key); updateControl(c, cfg); if (c.pc && (openC === c || dt?.has(c))) dt?.head(c); }
       else { if (c) { old.delete(key); destroyCtl(c); } c = createControl(key, cfg, ctx); setup(c); }
       flags(c); next.push(c);
     });
@@ -217,10 +288,12 @@ export function createIsland(input: IslandOptions): IslandController {
       }
     }
   }
+  /** items are measured in the next frame's read phase, with every other island's reads, before anything is written:
+      measuring here (after the page changed) would force a layout per call */
+  let needMeasure = true, measured = false, placed = false;
   function relayout() {
     if (destroyed) return;
-    ctls.forEach(measure);
-    layout(); sizeRoot();
+    visCache = null; needMeasure = true;
     kick();
   }
 
@@ -229,7 +302,7 @@ export function createIsland(input: IslandOptions): IslandController {
     ? (target ? (c.open ? c.cfg.width ?? 200 : B) : Math.max(B - 4, sW.get(c)?.x ?? B))
     : c.fixedW ?? c.w;
   function layout() {
-    const v = vis(), ws = v.map(c => widthOf(c)), wt = v.map(c => widthOf(c, true));
+    const v = visible(), ws = v.map(c => widthOf(c)), wt = v.map(c => widthOf(c, true));
     const len = (a: number[]) => a.length ? 2 * P + a.reduce((s, w) => s + w, 0) + (a.length - 1) * G : H;
     const LEN = Math.max(H, len(ws)), SPAN = Math.max(LEN - H, .001), REST = SPAN / (N - 1);
     let a = -LEN / 2 + P;
@@ -351,17 +424,17 @@ export function createIsland(input: IslandOptions): IslandController {
   function measurePanel() { if (openC?.pc) { pcw = openC.pc.offsetWidth; pch = openC.pc.offsetHeight; } }
   function openPanel(c: Ctl) {
     if (!c.panel || collapsed || destroyed) return;
-    if (floats.has(c)) { raiseFloat(c); return; }   // detached: the trigger brings its window back instead
+    if (dt?.has(c)) { dt.raise(c); return; }   // detached: the trigger brings its window back instead
     if (sCtl?.open) setSearch(sCtl, false);
     hideTip();
     panelEl.style.display = ''; root.classList.add('mm-raised'); // over neighbouring islands while a panel is out
     if (!c.pc) { c.pc = h('div', 'mm-pc'); panelEl.append(c.pc); c.panel.build(c.pc); ro?.observe(c.pc); }
-    panelHead(c);
+    dt?.head(c);
     const wasClosed = !fromC;
     openC?.trigger?.setAttribute('aria-expanded', 'false');
     openC = fromC = c;
     pSign = docked ? (horiz(side) ? NORMALS[side][1] : NORMALS[side][0]) : inlineSign();
-    ctls.forEach(x => !floats.has(x) && x.pc?.classList.toggle('on', x === c));
+    ctls.forEach(x => !dt?.has(x) && x.pc?.classList.toggle('on', x === c));
     c.trigger?.setAttribute('aria-expanded', 'true');
     panelEl.classList.add('on');
     const focusEl = c.panel.onOpen?.(c.pc);
@@ -401,124 +474,15 @@ export function createIsland(input: IslandOptions): IslandController {
   panelEl.addEventListener('pointerenter', () => { if (hoverC) clearTimeout(hoverT); });
   panelEl.addEventListener('pointerleave', e => { if (hoverC && e.pointerType === 'mouse') hoverIntent(hoverC, false); });
 
-  /* ---------------- detached panels ----------------
-     The panel's own content moves into a floating window (so its state and listeners come along), while the panel
-     shell melts back into the bar. The window drags by its heading, minimises to the heading, docks back or closes. */
-  const floatRoot = h('div', 'mm mm-floats', { 'data-mode': 'float' });
-  const floats = new Map<Ctl, { win: HTMLElement; x: number; y: number }>();
-  const ib = (name: string, label: string, cls: string, on: () => void) => {
-    const b = h('button', 'mm-pact ' + cls, { type: 'button', 'aria-label': label, title: label });
-    b.innerHTML = `<span class="mm-ic">${icons[name]}</span>`;
-    b.addEventListener('click', e => { e.stopPropagation(); on(); });
-    b.addEventListener('pointerdown', e => e.stopPropagation());
-    return b;
-  };
-  /** every detachable panel gets a heading with its window buttons; one the control drew itself is reused */
-  function panelHead(c: Ctl) {
-    if (!c.pc || c.cfg.detachable === false || c.pc.querySelector('.mm-pacts')) return;   // (a rebuilt panel loses them)
-    let ph = c.pc.querySelector<HTMLElement>('.mm-ph');
-    if (!ph) { ph = head(typeof c.cfg.title === 'string' ? c.cfg.title : undefined, c.cfg.label ?? '')!; c.pc.prepend(ph); }
-    const acts = h('div', 'mm-pacts');
-    acts.append(ib('detach', 'Detach panel', 'dk', () => detach(c)), ib('minus', 'Minimise', 'fl', () => minimise(c)),
-      ib('dock', 'Dock back', 'fl', () => dock(c, true)), ib('close', 'Close', 'fl', () => dock(c, false)));
-    // the heading becomes two blobs poking out above the panel's top edge: the title on the left, everything else
-    // (a readout, the panel's own buttons, the window buttons) on the right
-    const [title, ...rest] = [...ph.childNodes], right = h('div', 'mm-ph-r');
-    right.append(...rest, acts);
-    if (title instanceof HTMLElement) title.classList.add('mm-ph-t'); else ph.prepend(h('span', 'mm-ph-t'));
-    ph.append(right); ph.classList.add('blobbed'); c.pc.classList.add('mm-pc-blob');
-    // their material: a body that starts HEAD_OUT below the heading's top plus a blob behind each pill, melted by a tight goo
-    const bg = h('div', 'mm-pc-bg', { 'aria-hidden': 'true' }), body = h('i', 'b'), bt = h('i'), br = h('i');
-    bg.append(body, bt, br); bg.style.setProperty('--mm-head-goo', `url(#${gid}-h)`); c.pc.prepend(bg);
-    // the title's text starts where the first row's content does (its label, or its leading icon)
-    const alignTitle = (t: HTMLElement) => {
-      const w = document.createTreeWalker(c.pc!, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, { acceptNode: n =>
-        n instanceof Element ? (n.matches('.mm-pc-bg, .mm-ph') ? NodeFilter.FILTER_REJECT : n.classList.contains('mm-ic') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP)
-          : n.textContent!.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP });
-      const box = (n: Node) => { if (n instanceof Element) return n.getBoundingClientRect(); const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect(); };
-      let n: Node | null, rr: DOMRect | undefined;
-      while ((n = w.nextNode())) { const b = box(n); if (b.width && b.height) { rr = b; break; } }   // skip hidden layers (a nested bar's filters)
-      const tr = t.getBoundingClientRect(), hr = ph!.getBoundingClientRect(); if (!rr || !tr.width) return;
-      const k = t.offsetWidth / tr.width;   // undo any scale the panel is drawn at
-      // the pill keeps even padding round its text and shifts instead, so the text lands on the rows' text
-      const pad = parseFloat(getComputedStyle(t).paddingRight) || 12;
-      t.style.marginLeft = clamp((rr.left - hr.left) * k - pad, -6, 20) + 'px';
-    };
-    const lay = () => {
-      const t = ph!.querySelector<HTMLElement>('.mm-ph-t');
-      if (t) alignTitle(t);
-      for (const [blob, el] of [[bt, t], [br, right]] as const) {
-        if (!el || !el.offsetWidth) { blob.style.display = 'none'; continue; }
-        blob.style.display = ''; blob.style.left = el.offsetLeft + 'px'; blob.style.top = el.offsetTop + 'px';
-        blob.style.width = el.offsetWidth + 'px'; blob.style.height = el.offsetHeight + 'px';
-      }
-      if (c.pc!.classList.contains('below')) { body.style.top = '0'; body.style.bottom = c.pc!.offsetHeight - (ph!.offsetTop + ph!.offsetHeight - HEAD_OUT) + 'px'; }
-      else { body.style.top = ph!.offsetTop + HEAD_OUT + 'px'; body.style.bottom = '0'; }
-    };
-    headFlips.set(c.pc, below => {
-      if (c.pc!.classList.contains('below') === below) return false;
-      c.pc!.classList.toggle('below', below);
-      if (below) c.pc!.append(ph!); else bg.after(ph!);
-      lay(); return true;
-    });
-    lay(); const ro = new ResizeObserver(lay); ro.observe(c.pc); ro.observe(right);
-    const tEl = ph.querySelector<HTMLElement>('.mm-ph-t'); if (tEl) ro.observe(tEl);   // it shows only in a window
-    ph.addEventListener('pointerdown', e => dragFloat(c, e));
-  }
-  function syncFloatLook() {
-    floatRoot.dataset.theme = root.dataset.theme;
-    for (const v of [...Object.values(THEME_VARS), '--mm-z']) { const x = root.style.getPropertyValue(v); if (x) floatRoot.style.setProperty(v, x); else floatRoot.style.removeProperty(v); }
-  }
-  function placeFloat(f: { win: HTMLElement; x: number; y: number }) {
-    const w = f.win.offsetWidth, ht = f.win.offsetHeight;
-    f.x = clamp(f.x, 8 - w + 60, innerWidth - 60); f.y = clamp(f.y, 8, innerHeight - 40);
-    f.win.style.transform = `translate(${px(f.x)},${px(f.y)})`;
-    void ht;
-  }
-  function detach(c: Ctl) {
-    if (!c.pc || floats.has(c)) return;
-    const r = (openC === c ? panelEl : c.pc).getBoundingClientRect();
-    headFlips.get(c.pc)?.(false);   // a window always wears its heading on top
-    const win = h('div', 'mm-win', { role: 'dialog', 'aria-label': (typeof c.cfg.title === 'string' ? c.cfg.title : c.cfg.label) ?? 'Panel' });
-    // one object, not two: the shell under the panel goes away in this same frame (no retract into the bar) and the
-    // window takes its exact place at full opacity, then lifts a little, so the panel reads as picked up off the bar
-    if (openC === c) {
-      closePanel(); [PT, PE, PB, PD, NX].forEach(s => s.snap());
-      fromC = null; panelEl.style.display = 'none'; root.classList.remove('mm-raised'); kick();
-    }
-    win.append(c.pc); c.pc.classList.add('on');
-    syncFloatLook(); if (!floatRoot.isConnected) document.body.append(floatRoot);
-    floatRoot.append(win);
-    const f = { win, x: r.left, y: r.top }; floats.set(c, f); placeFloat(f);
-    c.el.classList.add('mm-detached');
-    win.classList.add('in', 'lift'); win.addEventListener('animationend', () => win.classList.remove('lift'), { once: true });
-    o.onDetachChange?.(c.cfg.id ?? c.key, true);
-  }
-  function raiseFloat(c: Ctl) {
-    const f = floats.get(c); if (!f) return;
-    f.win.classList.remove('min'); floatRoot.append(f.win);   // last child paints on top
-    f.win.classList.remove('flash'); void f.win.offsetWidth; f.win.classList.add('flash');
-  }
-  function minimise(c: Ctl) { floats.get(c)?.win.classList.toggle('min'); }
-  /** back into the bar: `reopen` docks it as the open panel; otherwise it's simply closed */
-  function dock(c: Ctl, reopen: boolean) {
-    const f = floats.get(c); if (!f || !c.pc) return;
-    floats.delete(c); c.el.classList.remove('mm-detached');
-    c.pc.classList.remove('on'); panelEl.append(c.pc); f.win.remove();
-    if (!floats.size) floatRoot.remove();
-    o.onDetachChange?.(c.cfg.id ?? c.key, false);
-    if (reopen) openPanel(c); else c.trigger?.focus({ preventScroll: true });
-  }
-  function dragFloat(c: Ctl, e: PointerEvent) {
-    const f = floats.get(c); if (!f || e.button) return;
-    if ((e.target as Element).closest('button, input, [role=slider], [role=spinbutton]')) return;
-    e.preventDefault(); raiseFloat(c); f.win.classList.remove('flash'); f.win.classList.add('dragging');
-    const x0 = e.clientX - f.x, y0 = e.clientY - f.y, el = e.currentTarget as HTMLElement;
-    el.setPointerCapture(e.pointerId);
-    const mv = (ev: PointerEvent) => { f.x = ev.clientX - x0; f.y = ev.clientY - y0; placeFloat(f); };
-    const up = () => { f.win.classList.remove('dragging'); el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
-    el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
-  }
+  /* ---------------- detached panels (opt-in: use(detach), see detach.ts) ---------------- */
+  const dt = (featureOf('detach') as typeof Detach | undefined)?.make({
+    gid, root, panelEl, themeVars: Object.values(THEME_VARS),
+    isOpen: c => openC === c,
+    dropOpen() { closePanel(); [PT, PE, PB, PD, NX].forEach(s => s.snap()); fromC = null; panelEl.style.display = 'none'; root.classList.remove('mm-raised'); kick(); },
+    forget: el => lastCss.delete(el),
+    openPanel,
+    changed: (c, on) => o.onDetachChange?.(c.cfg.id ?? c.key, on),
+  }) ?? null;
 
   /* ---------------- collapse ---------------- */
   function collapse(v = !collapsed) {
@@ -596,7 +560,7 @@ export function createIsland(input: IslandOptions): IslandController {
   }
   const tipEl = (t: EventTarget | null) => {
     const el = t instanceof Element ? t.closest<HTMLElement>('[data-mm-tip]') : null;
-    return el && el.closest('.mm-pc') && (panelEl.contains(el) || floatRoot.contains(el)) ? el : null;
+    return el && el.closest('.mm-pc') && (panelEl.contains(el) || !!dt?.root.contains(el)) ? el : null;
   };
   const onPOver = (e: PointerEvent) => {
     const el = tipEl(e.target); if (el === ptFor) return;
@@ -604,7 +568,7 @@ export function createIsland(input: IslandOptions): IslandController {
     ptTimer = setTimeout(() => showPTip(el), performance.now() < ptWarm ? 0 : 450);
   };
   const onPOut = (e: PointerEvent) => { if (!tipEl(e.relatedTarget)) hidePTip(); };
-  for (const host of [panelEl, floatRoot]) {
+  for (const host of dt ? [panelEl, dt.root] : [panelEl]) {
     host.addEventListener('pointerover', onPOver); host.addEventListener('pointerout', onPOut);
     host.addEventListener('pointerdown', hidePTip);
     host.addEventListener('focusin', e => { const el = tipEl(e.target); if (el && kbd) { hidePTip(); showPTip(el); } });
@@ -622,9 +586,18 @@ export function createIsland(input: IslandOptions): IslandController {
   itemsWrap.addEventListener('pointerdown', hideTip);
 
   /* ---------------- dragging and pulling ---------------- */
-  const local = (e: PointerEvent): [number, number] => { const r = root.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  /** pointer position in the island's frame. The root's box is read once per frame (or after a scroll), not per event:
+      a read after the page changed forces a layout */
+  const onScroll = () => { rootRect = null; };
+  addEventListener('scroll', onScroll, { capture: true, passive: true });
+  const local = (e: PointerEvent): [number, number] => {
+    const now = performance.now();
+    if (!rootRect || now - rectAt > 12) { rootRect = root.getBoundingClientRect(); rectAt = now; }
+    return [e.clientX - rootRect.left, e.clientY - rootRect.top];
+  };
   function onDown(e: PointerEvent) {
     if (e.button !== 0 || press || collapsed) return;
+    rootRect = null;
     const t = e.target as Element;
     if (t.closest('[data-mm-nodrag], .mm-panel, .mm-close, .mm-tab')) return;
     const c = ctlOf(t); if (c && (!c.drag || (c.type === 'search' && c.open))) return;
@@ -667,6 +640,12 @@ export function createIsland(input: IslandOptions): IslandController {
     if (!dragging) return;
     swallowClick();
     dragging = false; document.documentElement.classList.remove('mm-grabbing'); root.classList.remove('mm-dragging');
+    // the item the drag started on followed the pointer, so it still wears :hover as it springs back from under the
+    // cursor. Chrome re-checks hover (about 100ms on) while SVG geometry keeps changing, but not for transforms or
+    // canvas redraws. The SVG renderer changed the bar's outline every frame, which did it as a side effect, so the
+    // canvas renderer changes an invisible path on every other frame of the next 8 (fewer changes leave it stuck
+    // or take 500ms; measured in Chrome)
+    if (cv) hovFrames = 8;
     ghosts.forEach(g => g.classList.remove('near'));
     if (dragKind === 'dock') {
       // throw: project where the release velocity would carry it, dock to the nearest edge, keep the momentum
@@ -706,7 +685,7 @@ export function createIsland(input: IslandOptions): IslandController {
     } else peek = false;
     if (was !== hovered || wasPeek !== peek) kick();
   };
-  const onResize = () => { stage(); relayout(); };
+  const onResize = () => { rootRect = null; stage(); relayout(); };
   addEventListener('keydown', onKey, true);
   document.addEventListener('pointerdown', onDocDown, true);
   addEventListener('pointerup', onDocUp); addEventListener('pointercancel', onDocUp); addEventListener('blur', onDocUp);
@@ -714,7 +693,7 @@ export function createIsland(input: IslandOptions): IslandController {
   if (mode === 'overlay') addEventListener('resize', onResize);
   const stageRO = mode === 'contained' && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null;
   stageRO?.observe(root);
-  document.fonts?.ready.then(() => !destroyed && relayout());
+  const offFonts = onFontsLoaded(() => relayout());
 
   /* ---------------- simulation ---------------- */
   function dentStep(h_: number) { const k = K() * (down ? 4 : 1.5); dent.step(h_, k, down ? crit(k, 1) : crit(k, Z())); }
@@ -726,7 +705,10 @@ export function createIsland(input: IslandOptions): IslandController {
     sOff.t = sOpen ? ph.dropletGap + H / 2 : -H / 2;
     sD.t = sOpen ? H - (closeDown ? 2 * ph.dent : 0) : H / 2;
     sOff.step(h_, k * .6, crit(k * .6, z * 1.1)); sD.step(h_, k * .8, crit(k * .8, z));
-    layout();
+    // the bar's length only changes while a search field is resizing (relayout covers everything else)
+    let moving = false; for (const s of sW.values()) if (!s.rest) { moving = true; break; }
+    if (moving || searchMoving) layout();
+    searchMoving = moving;
     let bx: number, by: number;
     if (docked) {
       if (!(dragging && dragKind === 'dock')) {
@@ -792,68 +774,97 @@ export function createIsland(input: IslandOptions): IslandController {
 
   /* ---------------- drawing ---------------- */
   const px = (v: number) => v.toFixed(2) + 'px';
+  /** style writes only when the value changes: an unchanged transform still costs a style recalc */
+  const lastCss = new WeakMap<Element, Record<string, string>>();
+  function css(el: HTMLElement | SVGElement, prop: 'transform' | 'width' | 'height' | 'opacity' | 'borderRadius', v: string) {
+    let r = lastCss.get(el); if (!r) lastCss.set(el, r = {});
+    if (r[prop] !== v) { r[prop] = v; el.style[prop] = v; }
+  }
+  type Box = [HTMLElement, number, number, number, number, number];   // el, x, y, w, h, radius (stage coords)
   function render() {
     const m = N - 1, dw = ph.dentWidth, dd = dent.x;
     // a one-item bar has a spine shorter than a pixel, whose direction is rounding noise: use the bar's own angle
     const at = (s: number): [number, number, number] => { const p = spineAt(ns, s * m, th); if (L.SPAN < 1) p[2] = th; return p; };
-    const path = outline(at, () => H / 2, Math.ceil(L.SPAN / 2.5), s => dip((s * m - dentU) * L.REST, dd, dw));
-    cBar.setAttribute('d', path);
+    const segs = Math.ceil(L.SPAN / 2.5), dentOff = (s: number) => dip((s * m - dentU) * L.REST, dd, dw), half = () => H / 2;
+    let path = '';
+    if (!cv) { path = outline(at, half, segs, dentOff); cBar.setAttribute('d', path); }
     // items ride the spine (and the dent)
-    for (const c of vis()) {
+    for (const c of visible()) {
       const [x0, y0, a] = spinePos(c.u), off = dip((c.u - dentU) * L.REST, dd, dw);
       c.x = x0 - Math.sin(a) * off; c.y = y0 + Math.cos(a) * off; c.angle = c.follow ? a : 0;
-      if (c.type === 'search') c.el.style.width = px(widthOf(c));
-      c.el.style.transform = `translate(${px(c.x)},${px(c.y)})` + (c.follow ? ` rotate(${a.toFixed(4)}rad)` : '') + ' scale(var(--mm-press)) translate(-50%,-50%)';
+      if (c.type === 'search') css(c.el, 'width', px(widthOf(c)));
+      css(c.el, 'transform', `translate(${px(c.x)},${px(c.y)})` + (c.follow ? ` rotate(${a.toFixed(4)}rad)` : '') + ' scale(var(--mm-press)) translate(-50%,-50%)');
     }
     // goo bounds
     let gx0 = Infinity, gy0 = Infinity, gx1 = -Infinity, gy1 = -Infinity;
     const grow = (x0: number, y0: number, x1: number, y1: number) => { gx0 = Math.min(gx0, x0); gy0 = Math.min(gy0, y0); gx1 = Math.max(gx1, x1); gy1 = Math.max(gy1, y1); };
     ns.forEach(p => grow(p.x - H / 2 - 4, p.y - H / 2 - 4, p.x + H / 2 + 4, p.y + H / 2 + 4));
-    const boxes: [HTMLElement, number, number, number, number, number][] = [];   // el, x, y, w, h, radius (stage coords)
+    const boxes: Box[] = [];
     let wantGoo = false;
+    const scene: Scene = { str: null, drop2: null, panel: null };
     // search droplet
     const sActive = !!sCtl && (sCtl.open || !sOff.rest || sOff.x > -H / 2 + .5);
     if (sActive) {
       const [ex0, ey0, a] = spineAt(ns, m, th), D = H / 2 + sOff.x, d = Math.max(0, sD.x), pop = clamp(sOff.x / (ph.dropletGap + H / 2), 0, 1);
       const dx = ex0 + Math.cos(a) * D, dy = ey0 + Math.sin(a) * D, landed = !!sCtl!.open && pop > .9;
-      closeBtn.style.transform = `translate(${px(dx)},${px(dy)}) scale(${(.5 + pop * .5).toFixed(3)}) scale(var(--mm-press)) translate(-50%,-50%)`;
-      closeBtn.style.opacity = String(clamp(pop * 1.4 - .4, 0, 1));
+      css(closeBtn, 'transform', `translate(${px(dx)},${px(dy)}) scale(${(.5 + pop * .5).toFixed(3)}) scale(var(--mm-press)) translate(-50%,-50%)`);
+      css(closeBtn, 'opacity', String(clamp(pop * 1.4 - .4, 0, 1)));
       closeBtn.style.display = '';
-      if (landed) {
-        drop.style.display = 'none'; drop2.style.display = '';
-        drop2.style.width = drop2.style.height = px(d); drop2.style.transform = `translate(${px(dx - d / 2)},${px(dy - d / 2)})`;
-        if (ph.string > 0) {
+      const neckAt = (thick?: number) => {
+        const d_ = neckPath(D, d, thick);
+        if (cv) scene.str = { d: d_, x: ex0, y: ey0, a };
+        else {
           cString.style.display = '';
-          cString.setAttribute('d', neckPath(D, d));
+          cString.setAttribute('d', d_);
           cString.setAttribute('transform', `translate(${ex0.toFixed(2)} ${ey0.toFixed(2)}) rotate(${(a * 180 / Math.PI).toFixed(3)})`);
-        } else cString.style.display = 'none';
+        }
+      };
+      if (landed) {
+        if (cv) scene.drop2 = [dx, dy, d];
+        else {
+          drop.style.display = 'none'; drop2.style.display = '';
+          drop2.style.width = drop2.style.height = px(d); drop2.style.transform = `translate(${px(dx - d / 2)},${px(dy - d / 2)})`;
+        }
+        if (ph.string > 0) neckAt(); else if (!cv) cString.style.display = 'none';
+        grow(dx - d / 2, dy - d / 2, dx + d / 2, dy + d / 2);
       } else {
-        drop.style.display = ''; drop2.style.display = 'none';
+        if (!cv) { drop.style.display = ''; drop2.style.display = 'none'; }
         boxes.push([drop, dx - d / 2, dy - d / 2, d, d, d / 2]); wantGoo = true;
         // the neck is there for the whole trip, thickening as the droplet arrives, so it never appears from nothing
         // when the droplet lands (and thins away the same way when it goes back in)
         const e = pop * pop * (3 - 2 * pop);
-        if (ph.string > 0 && D - d / 2 > H / 2 && e > .01) {
-          cString.style.display = '';
-          cString.setAttribute('d', neckPath(D, d, ph.string * e));
-          cString.setAttribute('transform', `translate(${ex0.toFixed(2)} ${ey0.toFixed(2)}) rotate(${(a * 180 / Math.PI).toFixed(3)})`);
-        } else cString.style.display = 'none';
+        if (ph.string > 0 && D - d / 2 > H / 2 && e > .01) neckAt(ph.string * e);
+        else if (!cv) cString.style.display = 'none';
       }
-    } else { drop.style.display = 'none'; drop2.style.display = 'none'; cString.style.display = 'none'; closeBtn.style.display = 'none'; }
+    } else { if (!cv) { drop.style.display = 'none'; drop2.style.display = 'none'; cString.style.display = 'none'; } closeBtn.style.display = 'none'; }
     // panel
     if (fromC && !openC && [PT, PE, PB, PD, NX].every(s => s.rest)) {
-      fromC = null; panelEl.style.display = 'none'; root.classList.remove('mm-raised'); ctls.forEach(x => !floats.has(x) && x.pc?.classList.remove('on'));
+      fromC = null; panelEl.style.display = 'none'; root.classList.remove('mm-raised'); ctls.forEach(x => !dt?.has(x) && x.pc?.classList.remove('on'));
     }
     if (fromC) {
       const H_ = hz(), b = Math.max(0, PB.x), dp = Math.max(0, PD.x), sg = pSign;
       const near = sg > 0 ? PE.x : PE.x - dp;
       const [l, t, w, ht] = H_ ? [PT.x - b / 2, near, b, dp] : [near, PT.x - b / 2, dp, b];
       const r = Math.min(18, w / 2, ht / 2);
-      panelEl.style.width = px(w); panelEl.style.height = px(ht); panelEl.style.borderRadius = px(r); panelEl.style.transform = `translate(${px(l)},${px(t)})`;
       // a blob heading pokes HEAD_OUT out of the body on the edge away from the bar (the bottom when the panel opens
       // downward, else the top), so the near edge is all body and the neck meets it right at the panel gap
       const blob = !!fromC.pc?.classList.contains('mm-pc-blob'), below = blob && H_ && sg > 0;
       if (blob) headFlips.get(fromC.pc!)?.(below);   // the same pills and padding, just moved: the panel's size holds
+      if (cv) {
+        /* the panel box stays its content's size and is scaled to the animated size, with the content counter-scaled:
+           the clip it draws round its content follows the animation on the compositor, with no relayout or repaint.
+           Its body is drawn on the canvas. */
+        const W = Math.max(1, pcw), Hh = Math.max(1, pch), sx = Math.max(.002, w / W), sy = Math.max(.002, ht / Hh);
+        css(panelEl, 'width', W + 'px'); css(panelEl, 'height', Hh + 'px');
+        css(panelEl, 'transform', `translate(${px(l)},${px(t)}) scale(${sx.toFixed(5)},${sy.toFixed(5)})`);
+        const inv = `scale(${(1 / sx).toFixed(5)},${(1 / sy).toFixed(5)})`;
+        for (const pc of panelEl.children) css(pc as HTMLElement, 'transform', inv);
+        // the box's own body shows unless a blob panel's content is in (then the content draws its body itself)
+        let bodyIn = false; for (const pc of panelEl.children) if (pc.classList.contains('mm-pc-blob') && pc.classList.contains('on')) bodyIn = true;
+        if (!bodyIn) scene.panel = [l, t, w, ht, r];
+      } else {
+        panelEl.style.width = px(w); panelEl.style.height = px(ht); panelEl.style.borderRadius = px(r); panelEl.style.transform = `translate(${px(l)},${px(t)})`;
+      }
       const hb = blob ? Math.min(HEAD_OUT, ht / 2) : 0, bt = below ? 0 : hb;
       boxes.push([pBlob, l, t + bt, w, ht - hb, Math.min(r, (ht - hb) / 2)]); grow(l, t, l + w, t + ht);
       const nw = ph.neck;
@@ -863,25 +874,26 @@ export function createIsland(input: IslandOptions): IslandController {
       if (span > 0) {
         const lo = Math.min(s0, s1);
         boxes.push(H_ ? [neck, nxp - nw / 2, lo, nw, span, nw / 2] : [neck, lo, nxp - nw / 2, span, nw, nw / 2]);
-        neck.style.display = '';
-      } else neck.style.display = 'none';
-      pBlob.style.display = '';
+        if (!cv) neck.style.display = '';
+      } else if (!cv) neck.style.display = 'none';
+      if (!cv) pBlob.style.display = '';
       wantGoo = true;
-    } else { pBlob.style.display = 'none'; neck.style.display = 'none'; }
+    } else if (!cv) { pBlob.style.display = 'none'; neck.style.display = 'none'; }
     // collapse tab
     if (o.collapsible && docked) {
       const [nx, ny] = NORMALS[side], H_ = horiz(side), ts = clamp(tabS.x, 0, 1.2);
       const tcx = bar.cx + nx * (H / 2 + 6), tcy = bar.cy + ny * (H / 2 + 6);
       const tw = (H_ ? 46 : 20) * ts, tht = (H_ ? 20 : 46) * ts;
-      tab.style.transform = `translate(${px(bar.cx + nx * (H / 2 + 8))},${px(bar.cy + ny * (H / 2 + 8))})` + (H_ ? '' : ' rotate(90deg)') + ' translate(-50%,-50%)';
+      css(tab, 'transform', `translate(${px(bar.cx + nx * (H / 2 + 8))},${px(bar.cy + ny * (H / 2 + 8))})` + (H_ ? '' : ' rotate(90deg)') + ' translate(-50%,-50%)');
       tab.classList.toggle('on', tabS.x > .6); tab.style.display = '';
-      if (ts > .01) { boxes.push([tBlob, tcx - tw / 2, tcy - tht / 2, tw, tht, 10 * ts]); tBlob.style.display = ''; wantGoo = true; }
-      else tBlob.style.display = 'none';
-    } else { tab.style.display = 'none'; tBlob.style.display = 'none'; }
+      if (ts > .01) { boxes.push([tBlob, tcx - tw / 2, tcy - tht / 2, tw, tht, 10 * ts]); if (!cv) tBlob.style.display = ''; wantGoo = true; }
+      else if (!cv) tBlob.style.display = 'none';
+    } else { tab.style.display = 'none'; if (!cv) tBlob.style.display = 'none'; }
     // goo layer: only while something is melting; sized to what's in it so the filter stays cheap
-    if (wantGoo !== gooOn) { gooOn = wantGoo; goo.classList.toggle('on', gooOn); crisp.classList.toggle('solo', !gooOn); }
-    if (gooOn) {
-      boxes.forEach(([, x, y, w, ht]) => grow(x, y, x + w, y + ht));
+    if (wantGoo !== gooOn) { gooOn = wantGoo; if (!cv) { goo.classList.toggle('on', gooOn); crisp.classList.toggle('solo', !gooOn); } }
+    if (gooOn) boxes.forEach(([, x, y, w, ht]) => grow(x, y, x + w, y + ht));
+    if (cv) paintCanvas(at, segs, dentOff, boxes, scene, [gx0, gy0, gx1, gy1]);
+    else if (gooOn) {
       const pad = ph.blur * 3 + 16, X0 = gx0 - pad, Y0 = gy0 - pad;
       goo.style.transform = `translate(${px(X0)},${px(Y0)})`; goo.style.width = px(gx1 - gx0 + 2 * pad); goo.style.height = px(gy1 - gy0 + 2 * pad);
       goo.style.filter = ph.blur > 0 ? `url(#${gid}) drop-shadow(0 8px 14px var(--mm-shadow))` : 'drop-shadow(0 8px 14px var(--mm-shadow))';
@@ -894,13 +906,84 @@ export function createIsland(input: IslandOptions): IslandController {
     }
     // docking ghosts while dragging
     if (dragging && dragKind === 'dock') {
-      ghosts.forEach(g => {
-        const d = g.dataset.side as Side, [x, y] = dockAt(d), H_ = horiz(d), w = H_ ? L.LEN : H, ht = H_ ? H : L.LEN;
-        g.style.width = px(w); g.style.height = px(ht); g.style.transform = `translate(${px(x - w / 2)},${px(y - ht / 2)})`;
+      ghosts.forEach(g_ => {
+        const d = g_.dataset.side as Side, [x, y] = dockAt(d), H_ = horiz(d), w = H_ ? L.LEN : H, ht = H_ ? H : L.LEN;
+        css(g_, 'width', px(w)); css(g_, 'height', px(ht)); css(g_, 'transform', `translate(${px(x - w / 2)},${px(y - ht / 2)})`);
       });
     }
     if (tipFor) placeTip();
     sizeRoot();
+  }
+
+  /* ---------------- canvas material ---------------- */
+  const rrect = (c: CanvasRenderingContext2D, x: number, y: number, w: number, ht: number, r: number) => {
+    r = Math.max(0, Math.min(r, w / 2, ht / 2));
+    c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + ht, r); c.arcTo(x + w, y + ht, x, y + ht, r); c.arcTo(x, y + ht, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+  };
+  interface Scene { str: { d: string; x: number; y: number; a: number } | null; drop2: [number, number, number] | null; panel: [number, number, number, number, number] | null }
+  let cvW = 0, cvH = 0, cvDpr = 0, cvBlur = -1, barColor = '#000', shadowColor = 'rgba(0,0,0,.22)';
+  let sigPrev: number[] = [], sigCur: number[] = [], lookSeq = 0;
+  /** the theme colours as the canvas needs them: resolved from the custom properties by a hidden probe */
+  function resolveLook() {
+    if (!cv) return;
+    const cs = getComputedStyle(probe);
+    if (cs.color !== barColor || cs.backgroundColor !== shadowColor) { barColor = cs.color; shadowColor = cs.backgroundColor; lookSeq++; }
+  }
+  function paintCanvas(at: (s: number) => [number, number, number], segs: number, dentOff: (s: number) => number, boxes: Box[], sc: Scene, gb: [number, number, number, number]) {
+    const dpr = devicePixelRatio || 1, pad = Math.max(ph.blur * 3 + 16, 40);
+    const X0 = gb[0] - pad, Y0 = gb[1] - pad, W = gb[2] - gb[0] + 2 * pad, Hh = gb[3] - gb[1] + 2 * pad;
+    if (!(W > 0 && Hh > 0)) return;
+    // the canvas keeps its size while it fits (resizing one repaints the page); it only moves
+    if (W > cvW || Hh > cvH || dpr !== cvDpr || W * Hh < cvW * cvH / 6) {
+      cvW = Math.ceil(W * 1.15 + 24); cvH = Math.ceil(Hh * 1.15 + 24); cvDpr = dpr;
+      cv!.width = Math.ceil(cvW * dpr); cv!.height = Math.ceil(cvH * dpr);
+      cv!.style.width = cvW + 'px'; cv!.style.height = cvH + 'px';
+      sigPrev = [];
+    }
+    if (cvBlur !== ph.blur * dpr) { cvBlur = ph.blur * dpr; blurEl.setAttribute('stdDeviation', String(Math.max(0, cvBlur))); sigPrev = []; }
+    // snap the origin to device pixels so the drawing stays sharp as it moves
+    const ox = Math.floor(X0 * dpr) / dpr, oy = Math.floor(Y0 * dpr) / dpr;
+    css(cv!, 'transform', `translate(${ox.toFixed(3)}px,${oy.toFixed(3)}px)`);
+    // skip the redraw when nothing drawn has changed (springs elsewhere may still be settling)
+    const sg = sigCur; sg.length = 0;
+    sg.push(ox, oy, dent.x, dentU, L.SPAN, gooOn ? 1 : 0, lookSeq, ph.string, ph.neck, segs);
+    for (const p of ns) sg.push(p.x, p.y);
+    for (const b of boxes) sg.push(b[1], b[2], b[3], b[4], b[5]);
+    if (sc.str) sg.push(1, sc.str.x, sc.str.y, sc.str.a, sc.str.d.length);
+    if (sc.drop2) sg.push(2, ...sc.drop2);
+    if (sc.panel) sg.push(3, ...sc.panel);
+    if (sg.length === sigPrev.length && sg.every((v, i) => v === sigPrev[i])) return;
+    sigCur = sigPrev; sigPrev = sg;
+    const bw = cv!.width, bh = cv!.height, [ga, gg] = scratchFor(bw, bh)!, T = (c: CanvasRenderingContext2D) => c.setTransform(dpr, 0, 0, dpr, -ox * dpr, -oy * dpr);
+    const bar_ = new Path2D(); outlinePath(bar_, at, () => H / 2, segs, dentOff);
+    // the sharp layer: bar and the search string, one shape so its shadow is one shadow
+    ga.setTransform(1, 0, 0, 1, 0, 0); ga.clearRect(0, 0, bw, bh); T(ga);
+    ga.fillStyle = barColor; ga.fill(bar_);
+    if (sc.str) { ga.translate(sc.str.x, sc.str.y); ga.rotate(sc.str.a); ga.fill(new Path2D(sc.str.d)); }
+    g!.setTransform(1, 0, 0, 1, 0, 0); g!.clearRect(0, 0, bw, bh);
+    const shadowOn = () => { g!.shadowColor = shadowColor; g!.shadowBlur = 14 * dpr; g!.shadowOffsetX = 0; g!.shadowOffsetY = 8 * dpr; };
+    if (gooOn) {
+      // the goo: everything melting, blurred and cut by the filter (scaled to device pixels), with its shadow
+      gg.setTransform(1, 0, 0, 1, 0, 0); gg.clearRect(0, 0, bw, bh); T(gg);
+      gg.fillStyle = barColor; gg.fill(bar_);
+      for (const [, x, y, w, ht, r] of boxes) {
+        if (!(w > 0 && ht > 0)) continue;
+        gg.beginPath(); rrect(gg, x, y, w, ht, r); gg.fill();
+      }
+      g!.filter = ph.blur > 0 ? `url(#${gid}-c)` : 'none'; shadowOn();
+      g!.drawImage(gg.canvas, 0, 0, bw, bh, 0, 0, bw, bh);
+      g!.filter = 'none'; g!.shadowColor = 'transparent';
+    } else shadowOn();
+    g!.drawImage(ga.canvas, 0, 0, bw, bh, 0, 0, bw, bh);
+    g!.shadowColor = 'transparent';
+    T(g!); g!.fillStyle = barColor;
+    if (sc.drop2) { const [x, y, d] = sc.drop2; g!.beginPath(); g!.arc(x, y, d / 2, 0, Math.PI * 2); g!.fill(); }
+    if (sc.panel) { const [l, t, w, ht, r] = sc.panel; g!.beginPath(); rrect(g!, l, t, w, ht, r); g!.fill(); }
+    // hit area: a capsule from one end of the spine to the other
+    const [ax, ay] = spineAt(ns, 0, th), [bx, by] = spineAt(ns, N - 1, th), len = Math.hypot(bx - ax, by - ay), ang = len > .01 ? Math.atan2(by - ay, bx - ax) : th;
+    css(hit, 'transform', `translate(${px(ax)},${px(ay)}) rotate(${ang.toFixed(4)}rad)`);
+    css(hitM, 'transform', `scaleX(${Math.max(.01, len).toFixed(2)})`);
+    css(hitR, 'transform', `translateX(${px(len)})`);
   }
   /** the pinched neck from the bar's round end to the droplet, in a frame where the end cap sits at the origin */
   function neckPath(D: number, d: number, thick = ph.string) {
@@ -912,15 +995,31 @@ export function createIsland(input: IslandOptions): IslandController {
     return `M0 -1 L${f(p1x)} ${f(-p1y)} ${top} L${f(D)} 0 L${f(p2x)} ${f(p2y)} ${bot} L0 1Z`;
   }
 
+  const SPRINGS = [prog, lead, ex, ey, pox, poy, pbend, dent, sOff, sD, hide, tabS, lift, ancX, ancY], PANEL_SPRINGS = [PT, PE, PB, PD, NX];
   const system = {
-    tick(h_: number, n: number) {
-      if (!ready || destroyed) return false;
+    read() {
+      if (!ready || destroyed || !active) return;
+      if (lookRun !== runId()) { lookRun = runId(); resolveLook(); }   // once per run of frames: the theme may have changed meanwhile
+      if (needMeasure) { needMeasure = false; visCache = null; if (!placed) stage(); ctls.forEach(measure); measured = true; }
       measurePanel();
+    },
+    tick(h_: number, n: number) {
+      if (!ready || destroyed || !active) return false;
+      visCache = null;
+      if (measured) {
+        measured = false; layout();
+        // the first measurement places the bar where it docks, at its real length (nothing to animate from yet)
+        if (!placed) { placed = true; if (docked) jump(side); }
+        sizeRoot();
+      }
       for (let i = 0; i < n; i++) sim(h_);
       settle(); render();
-      const springs = [prog, lead, ex, ey, pox, poy, pbend, dent, sOff, sD, hide, tabS, lift, ancX, ancY, ...sW.values()];
-      if (fromC) springs.push(PT, PE, PB, PD, NX);
-      return dragging || (!isReduced() && (!springs.every(s => s.rest) || !bar.still));
+      if (cv && seenInput !== inputSeq) { seenInput = inputSeq; nudgeOn = !nudgeOn; nudge.classList.toggle('on', nudgeOn); }
+      if (hovFrames && --hovFrames % 2 === 0) hovPath.setAttribute('d', hovFrames % 4 ? 'M0 0h1' : 'M0 0');
+      let live = dragging || hovFrames > 0 || (!isReduced() && (!SPRINGS.every(s => s.rest) || !bar.still || (!!fromC && !PANEL_SPRINGS.every(s => s.rest))));
+      if (!live && !isReduced()) for (const s of sW.values()) if (!s.rest) { live = true; break; }
+      if (!live) active = false;
+      return live;
     },
   };
 
@@ -935,9 +1034,13 @@ export function createIsland(input: IslandOptions): IslandController {
     root.setAttribute('aria-orientation', hz() ? 'horizontal' : 'vertical');
     root.classList.toggle('mm-draggable', docked && o.draggable !== false);
     if (o.className) root.classList.add(...o.className.split(/\s+/).filter(Boolean));
-    blurEl.setAttribute('stdDeviation', String(Math.max(0, ph.blur)));
-    if (floats.size) syncFloatLook();
+    if (!cv) blurEl.setAttribute('stdDeviation', String(Math.max(0, ph.blur)));
+    dt?.syncLook();
+    resolveLook();
   }
+  const scheme = cv && typeof matchMedia !== 'undefined' ? matchMedia('(prefers-color-scheme: light)') : null;
+  const onScheme = () => { resolveLook(); kick(); };
+  scheme?.addEventListener?.('change', onScheme);
   function values() {
     const out: Record<string, unknown> = {};
     for (const c of ctls) if (c.hasValue && c.cfg.id) out[c.cfg.id] = c.value;
@@ -948,13 +1051,14 @@ export function createIsland(input: IslandOptions): IslandController {
   /* ---------------- start ---------------- */
   applyLook();
   setItems(o.items ?? []);
-  stage();
   layout();
   if (docked) { jump(side); if (collapsed) { root.classList.add('mm-collapsed'); itemsWrap.inert = true; } }
   root.setAttribute('aria-orientation', hz() ? 'horizontal' : 'vertical');
   ready = true;
-  sim(0); settle(); render();
-  addSystem(system); kick();
+  // drawn in the next frame, once measured (still before that frame paints); no rAF (a test DOM): measure and draw now
+  addSystem(system);
+  if (typeof requestAnimationFrame === 'undefined') { stage(); system.read(); system.tick(0, 0); sim(0); settle(); render(); }
+  kick();
 
   const api: IslandController = {
     el: root,
@@ -990,12 +1094,12 @@ export function createIsland(input: IslandOptions): IslandController {
       if (destroyed) return;
       destroyed = true;
       removeSystem(system); hideTip(); hidePTip(); tipLayer.remove(); clearTimeout(hoverT);
-      floats.forEach(f => f.win.remove()); floats.clear(); floatRoot.remove();
-      ro?.disconnect(); stageRO?.disconnect();
+      dt?.destroy();
+      ro?.disconnect(); stageRO?.disconnect(); offFonts(); scheme?.removeEventListener?.('change', onScheme);
       removeEventListener('keydown', onKey, true);
       document.removeEventListener('pointerdown', onDocDown, true);
       removeEventListener('pointerup', onDocUp); removeEventListener('pointercancel', onDocUp); removeEventListener('blur', onDocUp);
-      removeEventListener('pointermove', onHover); removeEventListener('resize', onResize);
+      removeEventListener('pointermove', onHover); removeEventListener('resize', onResize); removeEventListener('scroll', onScroll, { capture: true });
       removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp); removeEventListener('pointercancel', onUp);
       document.documentElement.classList.remove('mm-grabbing');
       for (const r of slots.values()) r.cleanup?.();

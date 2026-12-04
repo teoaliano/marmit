@@ -1,0 +1,4 @@
+.mm-cmd { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: 9px; background: var(--mm-tint); margin-bottom: 6px; }
+.mm-cmd .mm-ic { width: 14px; height: 14px; opacity: .6; }
+.mm-cmd input { width: 200px; }
+.mm-empty { padding: 10px; color: var(--mm-muted); font-size: 12px; text-align: center; }
