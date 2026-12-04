@@ -1,0 +1,6 @@
+/* the chosen colour lives on .mm-seg-lit, a copy of the labels clipped to the thumb (same duration and curve), so
+   the checked button itself keeps the resting colour underneath */
+.mm-seg-lit { position: absolute; inset: 0; z-index: 2; pointer-events: none; color: var(--mm-on-accent);
+  clip-path: inset(0 100% 0 0 round 999px); transition: clip-path .3s var(--mm-ease); }
+.mm-seg-lit > span { position: absolute; top: 0; bottom: 0; box-sizing: border-box; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.mm-seg-lit .mm-ic { width: 14px; height: 14px; }

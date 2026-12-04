@@ -2,7 +2,7 @@
 
 A gooey, spring-driven floating toolbar. One black island carries any mix of controls, grows panels out of itself through a liquid neck, melts a search field open (a close droplet pinches off its end), dents under a press, bends when you pull it, and can be thrown at any edge of the screen to re-dock there.
 
-It works as an app's command dock, a canvas tool bar, a tiny menu bar, or a live control strip. The engine is plain DOM with no dependencies (about 25 kB gzipped, styles included). React, Vue, Svelte, Solid and a web component are thin wrappers round the same core, packaged the way [DialKit](https://www.dialkit.dev/) is: one package, one subpath per stack.
+It works as an app's command dock, a canvas tool bar, a tiny menu bar, or a live control strip. The engine is plain DOM with no dependencies: about 24 kB gzipped with the bar's basics, styles included, and each control you register adds only its own code and styles (a typical dock is about 34 kB; everything, about 67 kB). React, Vue, Svelte, Solid and a web component are thin wrappers round the same core, packaged the way [DialKit](https://www.dialkit.dev/) is: one package, one subpath per stack.
 
 ```
 npm install marmit
@@ -20,12 +20,36 @@ npm install marmit
 
 The stylesheet is injected for you. To ship it yourself (for a strict CSP, say), pass `injectStyles: false` and `import 'marmit/styles.css'`.
 
+## Pick your controls
+
+The engine comes with the bar's basics: `button`, `separator`, `spacer`, `label`, `search` and `custom`. Every other control, and detachable panels, is an export you register once, before creating islands. Your bundle then carries only what you use, each with its own styles:
+
+```js
+import { use, menu, slider, color, detach, icons } from 'marmit';   // or marmit/vue, marmit/svelte, marmit/vanilla…
+
+use(menu, slider, color, detach);
+// items: [{ type: 'menu', label: 'More', icon: icons.more, items: [...] }, { type: 'slider', id: 'size' }]
+```
+
+| Export | Registers |
+|---|---|
+| `pill`, `segmented`, `toggleSwitch` (the `switch` type), `slider`, `stepper`, `swatches`, `thumbs`, `field`, `status`, `avatars`, `progress` | bar controls |
+| `menu`, `select`, `grid`, `command`, `color`, `panel` | panels |
+| `fields`, `anchor`, `pad`, `transition`, `gradient`, `knobs` | tweak editors |
+| `detach` | a detach button on every panel's heading (blob heading): the panel floats free in its own window. Without it, panels keep a plain heading |
+
+Icons are exports too (`icons.plus`), so only the ones you use ship. Any SVG string works as an icon. To keep using names (`icon: 'plus'`), register them with `useIcons(icons)`, or your own with `useIcons({ star: '<svg…>' })`.
+
+The `<script>` build and `marmit/element/register` register everything, controls and icon names, since there's no bundler to pick from. Using an item type you haven't registered throws an error that names the export to register.
+
 ## Quick start
 
 ### React
 
 ```tsx
-import { Island } from 'marmit';
+import { Island, use, grid, color, stepper, panel, icons } from 'marmit';
+
+use(grid, color, stepper, panel);
 
 export function Toolbar() {
   const [zoom, setZoom] = useState(100);
@@ -34,14 +58,14 @@ export function Toolbar() {
       side="bottom"
       collapsible
       items={[
-        { type: 'grid', id: 'insert', label: 'Insert', icon: 'plus', items: [
-          { label: 'Text', icon: 'text', onSelect: addText },
+        { type: 'grid', id: 'insert', label: 'Insert', icon: icons.plus, items: [
+          { label: 'Text', icon: icons.text, onSelect: addText },
           { label: 'Image', icon: <ImageIcon />, onSelect: addImage },   // any React node works as an icon
         ] },
-        { type: 'color', id: 'fill', label: 'Fill', icon: 'palette', onChange: setFill },
+        { type: 'color', id: 'fill', label: 'Fill', icon: icons.palette, onChange: setFill },
         { type: 'separator' },
         { type: 'stepper', id: 'zoom', value: zoom, min: 25, max: 400, step: 25, format: v => `${v}%`, onChange: setZoom },
-        { type: 'panel', id: 'about', label: 'About', icon: 'sparkle', content: <AboutCard /> },
+        { type: 'panel', id: 'about', label: 'About', icon: icons.sparkle, content: <AboutCard /> },
       ]}
     />
   );
@@ -54,8 +78,9 @@ export function Toolbar() {
 
 ```vue
 <script setup>
-import { Island } from 'marmit/vue';
+import { Island, use, stepper } from 'marmit/vue';
 import StarIcon from './StarIcon.vue';
+use(stepper);
 const zoom = ref(100);
 </script>
 
@@ -73,8 +98,9 @@ Icons and panel content can be components or VNodes. Events: `change`, `action`,
 
 ```svelte
 <script>
-  import { island } from 'marmit/svelte';
+  import { island, use, slider } from 'marmit/svelte';
   import Star from './Star.svelte';
+  use(slider);
   let size = $state(50);
 </script>
 
@@ -92,7 +118,8 @@ It's an action, so there's nothing to compile. Svelte components go in as `{ com
 ### Solid
 
 ```tsx
-import { Island } from 'marmit/solid';
+import { Island, use, toggleSwitch } from 'marmit/solid';
+use(toggleSwitch);
 
 <Island mode="inline" items={[{ type: 'button', label: 'Star', icon: <StarIcon /> }, { type: 'switch', id: 'snap', label: 'Snap' }]} />
 ```
@@ -119,16 +146,18 @@ Solid's JSX produces real DOM nodes, so icons and content work as they are.
 </script>
 ```
 
+`marmit/element/register` registers every control and icon name, so HTML configs work as they are. With a bundler, import `defineIslandElement` and `use` from `marmit/element` instead, and register only what you use.
+
 Attributes: `side`, `mode`, `theme`, `align`, `margin`, `label`, `z-index`, `panel-direction`, `draggable`, `stretchy`, `collapsible`, `collapsed`. The element also has the controller methods (`get`, `set`, `values`, `open`, `close`, `collapse`, `setSide`).
 
 ### Plain JavaScript
 
 ```js
-import { createIsland } from 'marmit/vanilla';
+import { createIsland, icons } from 'marmit/vanilla';
 
 const island = createIsland({
   items: [
-    { type: 'button', id: 'undo', label: 'Undo', icon: 'undo', onClick: undo },
+    { type: 'button', id: 'undo', label: 'Undo', icon: icons.undo, onClick: undo },
     { type: 'search', id: 'q', placeholder: 'Search', onChange: filter },
   ],
 });
@@ -151,7 +180,7 @@ No bundler: load `node_modules/marmit/dist/vanilla/browser.global.js` with a `<s
 
 Every item takes `id`, `tooltip` (string or `false`), `disabled` and `hidden`. A `tooltip` explains the control on hover or keyboard focus: beside the bar for a bar item, and beside the panel, level with the control and headed by its label, for anything inside a panel (each knob of a `knobs` panel takes its own `tooltip`). Give an item an `id` to read or set its value; ids also keep elements and focus stable across updates.
 
-**On the bar**
+**On the bar.** `button`, `separator`, `spacer`, `label`, `search` and `custom` are built in. Register the rest, and every panel type, with [`use()`](#pick-your-controls).
 
 | `type` | Key props | Value |
 |---|---|---|
@@ -185,7 +214,7 @@ Every item takes `id`, `tooltip` (string or `false`), `disabled` and `hidden`. A
 
 **Icons and slots.** Anywhere an icon or content goes, you can pass:
 
-- a built-in icon name: `plus minus undo redo grid search more close chevron check comment invite palette text image shape frame sticky embed play pause bell share settings sun moon layers pen trash copy download eye lock cursor hand zoomIn zoomOut sparkle heart home link filter sliders mic video`
+- a built-in icon (`icons.plus`), or its name once registered with `useIcons(icons)`: `plus minus undo redo grid search more close chevron check comment invite palette text image shape frame sticky embed play pause bell share settings sun moon layers pen trash copy download eye lock cursor hand zoomIn zoomOut sparkle heart home link filter sliders mic video`
 - SVG markup (`'<svg …>'`) or plain text
 - a DOM node
 - a render function `(el) => cleanup | Node | void`
@@ -280,10 +309,12 @@ npm test               # unit tests (vitest + happy-dom)
 npm run typecheck
 node test/browser.mjs  # drives demo/index.html in headless Chrome and screenshots each state into test/shots
 node test/adapters.mjs # builds a tiny app per framework and checks it in Chrome
+npm run size           # what an app ships per usage (core, typical dock, everything), checked against budgets
+npm run bench          # performance benchmark in headless Chrome (desktop and a throttled phone)
 open demo/index.html   # after a build
 ```
 
-Layout: `src/core` holds the engine (`island.ts`), the controls and panels (`controls.ts`), the rod and spring physics (`physics.ts`), the re-dock routes (`routes.ts`), the icons and the stylesheet. Each folder under `src/` beside it is one adapter of 30 to 100 lines.
+Layout: `src/core` holds the engine (`island.ts`), the controls and panels (`controls.ts`, with each control's styles in `css/` and the editors in `parts/`), what apps register (`registry.ts`), detachable panels (`detach.ts`), the rod and spring physics (`physics.ts`), the re-dock routes (`routes.ts`), the icons and the stylesheet. Each folder under `src/` beside it is one adapter of 30 to 100 lines.
 
 ## License
 

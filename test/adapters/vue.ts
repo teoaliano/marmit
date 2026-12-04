@@ -1,5 +1,6 @@
 import { createApp, h, ref, defineComponent } from 'vue';
-import { Island } from '../../src/vue/index';
+import { Island, use, segmented, stepper, menu } from '../../src/vue/index';
+use(segmented, stepper, menu);
 const Star = defineComponent({ render: () => h('svg', { viewBox: '0 0 14 14', fill: 'currentColor' }, [h('path', { d: 'M7 1.5l1.7 3.6 3.8.4-2.9 2.6.8 3.8L7 10l-3.4 1.9.8-3.8L1.5 5.5l3.8-.4z' })]) });
 createApp(defineComponent({
   setup() {

@@ -1,0 +1,3 @@
+.mm-field { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 10px; border-radius: 999px; background: var(--mm-tint); }
+.mm-field .mm-ic { width: 15px; height: 15px; color: var(--mm-muted); flex: none; }
+.mm-field:focus-within { box-shadow: 0 0 0 1.5px var(--mm-track); }

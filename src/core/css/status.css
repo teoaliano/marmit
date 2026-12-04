@@ -1,0 +1,4 @@
+.mm-status { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 8px 0 6px; }
+.mm-status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--tone, var(--mm-success)); box-shadow: 0 0 0 3px color-mix(in oklch, var(--tone, var(--mm-success)) 25%, transparent); }
+.mm-status.pulse::before { animation: mm-pulse 2s ease-in-out infinite; }
+@keyframes mm-pulse { 50% { box-shadow: 0 0 0 5px color-mix(in oklch, var(--tone, var(--mm-success)) 0%, transparent); } }

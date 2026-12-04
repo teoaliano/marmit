@@ -6,7 +6,7 @@ import type { IslandController, IslandItem, IslandOptions, Physics, Side, Theme 
 
 export * from '../core/index';
 
-const KEYS = ['mode', 'side', 'align', 'margin', 'draggable', 'stretchy', 'collapsible', 'collapsed', 'theme', 'physics', 'label', 'zIndex', 'panelDirection', 'className', 'injectStyles'] as const;
+const KEYS = ['mode', 'side', 'align', 'margin', 'draggable', 'stretchy', 'collapsible', 'collapsed', 'theme', 'physics', 'label', 'zIndex', 'panelDirection', 'className', 'injectStyles', 'renderer'] as const;
 
 export const Island = defineComponent({
   name: 'Island',
@@ -27,6 +27,7 @@ export const Island = defineComponent({
     panelDirection: String as PropType<IslandOptions['panelDirection']>,
     className: String,
     injectStyles: { type: Boolean, default: undefined },
+    renderer: String as PropType<IslandOptions['renderer']>,
     container: Object as PropType<HTMLElement | null>,
   },
   emits: ['change', 'action', 'sideChange', 'openChange', 'update:collapsed', 'update:side'],

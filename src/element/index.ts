@@ -8,6 +8,8 @@
 import { createIsland } from '../core/island';
 import type { IslandController, IslandOptions, Side } from '../core/types';
 
+export * from '../core/index';
+
 const BOOLS = ['draggable', 'stretchy', 'collapsible', 'collapsed'] as const;
 const ATTRS = ['side', 'mode', 'theme', 'align', 'margin', 'label', 'z-index', 'panel-direction', ...BOOLS];
 

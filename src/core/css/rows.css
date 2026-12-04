@@ -1,0 +1,11 @@
+.mm-rows { display: flex; flex-direction: column; gap: 2px; min-width: 180px; }
+.mm-row { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border: 0; border-radius: 9px; background: none; cursor: pointer; text-align: left; width: 100%; }
+.mm-row:hover, .mm-row:focus-visible, .mm-row.active { background: var(--mm-tint); outline: none; }
+.mm-row .mm-ic { width: 14px; height: 14px; opacity: .7; flex: none; }
+.mm-row .mm-rl { flex: 1; }
+.mm-row kbd, .mm-row .mm-hint { font: inherit; font-size: 11px; color: var(--mm-muted); margin-left: 14px; }
+.mm-row.danger { color: var(--mm-danger); }
+.mm-row[aria-disabled=true] { opacity: .35; pointer-events: none; }
+.mm-row .mm-check { width: 14px; height: 14px; flex: none; opacity: 0; }
+.mm-row[aria-checked=true] .mm-check { opacity: 1; }
+.mm-rsep { height: 1px; margin: 4px 6px; background: var(--mm-line); }
