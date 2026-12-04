@@ -27,6 +27,7 @@ import progressCss from './css/progress.css';
 import rowsCss from './css/rows.css';
 import tilesCss from './css/tiles.css';
 import commandCss from './css/command.css';
+import emptyCss from './css/empty.css';
 import colorCss from './css/color.css';
 import numCss from './parts/num.css';
 import sliderPartCss from './parts/slider.css';
@@ -389,7 +390,7 @@ const CORE: Partial<Record<IslandItemType, Build>> = { button, separator, spacer
 
 /* ---------- the rest: register what you use, e.g. use(slider, menu, color) ---------- */
 const def = (type: IslandItemType, build: Build, css?: Sheet[]): Control => ({ type, build, css });
-/* each sheet's rank keeps the order they had as one stylesheet: the controls' rules (10–23) came after the engine's,
+/* each sheet's rank keeps the order they had as one stylesheet: the controls' rules (10–24) came after the engine's,
    detachable panels (30, in detach.ts) after those, then the editors' sheets (40–47) */
 // no spreads or shared arrays in these: a bundler must see each definition as pure to drop the unused ones
 export const pill = /* @__PURE__ */ def('pill', pillB);
@@ -406,13 +407,13 @@ export const progress = /* @__PURE__ */ def('progress', progressB, [[19, progres
 export const menu = /* @__PURE__ */ def('menu', menuB, [[20, rowsCss]]);
 export const select = /* @__PURE__ */ def('select', selectB, [[20, rowsCss]]);
 export const grid = /* @__PURE__ */ def('grid', gridB, [[21, tilesCss]]);
-export const command = /* @__PURE__ */ def('command', commandB, [[20, rowsCss], [23, commandCss]]);
+export const command = /* @__PURE__ */ def('command', commandB, [[20, rowsCss], [23, commandCss], [24, emptyCss]]);
 export const panel = /* @__PURE__ */ def('panel', panelB);
 export const color = /* @__PURE__ */ def('color', colorB, [[10, segCss], [11, segLitCss], [40, numCss], [22, colorCss], [47, colorPartCss]]);
 export const fields = /* @__PURE__ */ def('fields', fieldsB, [[40, numCss], [42, fieldsPartCss]]);
 export const anchor = /* @__PURE__ */ def('anchor', anchorB, [[43, anchorPartCss]]);
 export const pad = /* @__PURE__ */ def('pad', padB, [[40, numCss], [44, padPartCss]]);
-export const transition = /* @__PURE__ */ def('transition', transitionB, [[10, segCss], [11, segLitCss], [20, rowsCss], [40, numCss], [45, transitionPartCss]]);
+export const transition = /* @__PURE__ */ def('transition', transitionB, [[10, segCss], [11, segLitCss], [13, sliderCss], [20, rowsCss], [24, emptyCss], [40, numCss], [45, transitionPartCss]]);
 export const gradient = /* @__PURE__ */ def('gradient', gradientB, [[10, segCss], [11, segLitCss], [40, numCss], [46, gradientPartCss]]);
 export const knobs = /* @__PURE__ */ def('knobs', knobsB, [[13, sliderCss], [40, numCss], [41, sliderPartCss]]);
 

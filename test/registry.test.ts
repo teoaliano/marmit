@@ -1,5 +1,5 @@
 import { describe, expect, it, afterEach } from 'vitest';
-import { createIsland, use, type Control } from '../src/core/index';
+import { createIsland, use, transition, command, type Control } from '../src/core/index';
 import { h } from '../src/core/controls';
 
 afterEach(() => { document.body.innerHTML = ''; document.getElementById('marmit-styles')?.remove(); });
@@ -19,5 +19,13 @@ describe('registry', () => {
     expect(css.indexOf('.a-early{}')).toBeLessThan(css.indexOf('.z-late{}'));
     expect(css.indexOf('.mm-item')).toBeLessThan(css.indexOf('.a-early{}'));   // the engine's own sheet stays first
     isl.destroy();
+  });
+
+  it('gives the transition editor the slider rail and empty-list rules it draws, without other controls registered', () => {
+    const own = (c: Control) => c.css!.map(s => s[1]).join('\n');
+    expect(own(transition)).toMatch(/\.mm-slider\s*\{[^}]*position/);
+    expect(own(transition)).toMatch(/\.mm-slider \.mm-knob\s*\{[^}]*width/);
+    expect(own(transition)).toMatch(/\.mm-empty\s*\{/);
+    expect(own(command)).toMatch(/\.mm-empty\s*\{/);
   });
 });

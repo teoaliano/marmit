@@ -1,4 +1,4 @@
-/* slider variants: fill, notched, knob (.mm-slider rules in styles.css are the rail the transition panel draws) */
+/* slider variants: fill, notched, knob (.mm-slider rules in css/slider.css are the rail the transition panel also draws) */
 
 /* fill: a tinted pill that fills; label and value sit inside it, and flip to the bar colour where the fill covers them */
 /* (no position here: as a bar item it must stay absolutely placed; it is the containing block either way) */
