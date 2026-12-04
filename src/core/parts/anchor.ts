@@ -25,8 +25,9 @@ export function anchorMove(v: AnchorValue, key: string): AnchorValue | null {
 export const anchorLabel = (x: AnchorX, y: AnchorY) =>
   x === 'center' && y === 'center' ? 'Center' : `${y[0].toUpperCase() + y.slice(1)} ${x}`;
 
-/** sizes of the two grids: on the bar it fits a 32px item; in a panel it's big enough to aim at comfortably */
-const SIZES = { bar: { cell: 9, pad: 2.5, hl: 7 }, panel: { cell: 44, pad: 6, hl: 18 } };
+/** sizes of the two grids: on the bar it fits a round 32px item (the corner cells sit inside the circle); in a panel
+    it's big enough to aim at comfortably */
+const SIZES = { bar: { cell: 7.5, pad: 4.75, hl: 6.5 }, panel: { cell: 44, pad: 6, hl: 18 } };
 
 /** the 3 × 3 grid itself: cells, keys and the sprung highlight. `pick` is called with the new value. */
 function grid(kind: 'bar' | 'panel', label: () => string, value: () => AnchorValue, pick: (v: AnchorValue) => void) {
