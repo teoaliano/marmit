@@ -48,6 +48,9 @@ export interface Ctl {
   panel?: PanelDef;
   trigger?: HTMLElement;
   pc?: HTMLElement;
+  /** a blob panel's heading flip (see detach.ts): attached and opening downward, its pills go to the far (bottom) edge,
+   *  leaving the near edge to the neck. Returns whether it changed. */
+  flip?(below: boolean): boolean;
   // placement, written by the engine
   x: number; y: number; angle: number; u: number;
   // search state
@@ -60,9 +63,6 @@ export type Build = (c: Ctl, ctx: Ctx) => void;
 /** how far a panel's blob heading (28px pills) pokes out above the body: 20 outside, 8 inside, so with the 2px gap
  *  under the heading the content sits the panel's 10px padding below the body's edge, like every other side */
 export const HEAD_OUT = 20;
-/** a blob panel's heading flip (see detach.ts): attached and opening downward, its pills go to the far (bottom) edge,
- *  leaving the near edge to the neck. Returns whether it changed. */
-export const headFlips = new WeakMap<HTMLElement, (below: boolean) => boolean>();
 
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, attrs?: Record<string, string | number | boolean | undefined>, ...kids: (Node | string)[]) {
   const el = document.createElement(tag);

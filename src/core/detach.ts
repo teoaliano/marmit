@@ -3,7 +3,7 @@
    along) while the panel shell melts back into the bar. The window drags by its heading, minimises to the heading,
    docks back or closes. Without it, panels keep a plain heading and stay on the bar. */
 import { clamp } from './physics';
-import { h, head, HEAD_OUT, headFlips, type Ctl } from './parts/dom';
+import { h, head, HEAD_OUT, type Ctl } from './parts/dom';
 import * as I from './icons';
 import type { Feature } from './registry';
 import css from './css/detach.css';
@@ -88,12 +88,12 @@ function make(host: DetachHost): Detacher {
       if (c.pc!.classList.contains('below')) { body.style.top = '0'; body.style.bottom = c.pc!.offsetHeight - (ph!.offsetTop + ph!.offsetHeight - HEAD_OUT) + 'px'; }
       else { body.style.top = ph!.offsetTop + HEAD_OUT + 'px'; body.style.bottom = '0'; }
     };
-    headFlips.set(c.pc, below => {
+    c.flip = below => {
       if (c.pc!.classList.contains('below') === below) return false;
       c.pc!.classList.toggle('below', below);
       if (below) c.pc!.append(ph!); else bg.after(ph!);
       lay(); return true;
-    });
+    };
     lay(); const ro = new ResizeObserver(lay); ro.observe(c.pc); ro.observe(right);
     const tEl = ph.querySelector<HTMLElement>('.mm-ph-t'); if (tEl) ro.observe(tEl);   // it shows only in a window
     ph.addEventListener('pointerdown', e => dragFloat(c, e));
@@ -110,7 +110,7 @@ function make(host: DetachHost): Detacher {
   function detach(c: Ctl) {
     if (!c.pc || floats.has(c)) return;
     const open = host.isOpen(c), r = (open ? panelEl : c.pc).getBoundingClientRect();
-    headFlips.get(c.pc)?.(false);   // a window always wears its heading on top
+    c.flip?.(false);   // a window always wears its heading on top
     const win = h('div', 'mm-win', { role: 'dialog', 'aria-label': (typeof c.cfg.title === 'string' ? c.cfg.title : c.cfg.label) ?? 'Panel' });
     // one object, not two: the shell under the panel goes away in this same frame (no retract into the bar) and the
     // window takes its exact place at full opacity, then lifts a little, so the panel reads as picked up off the bar

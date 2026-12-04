@@ -4,7 +4,7 @@
 import { addSystem, clamp, crit, dip, isReduced, kick as kickLoop, outline, outlinePath, removeSystem, runId, Spring, spineAt, spineHit, Stick, type Walls } from './physics';
 import { along, angAt, horiz, makeRoute, RN, slope, type Route, type RouteEnv } from './routes';
 import { createControl, h, isNative, itemKey, updateControl, type Ctl, type Ctx } from './controls';
-import { HEAD_OUT, headFlips, markTip } from './parts/dom';
+import { HEAD_OUT, markTip } from './parts/dom';
 import * as I from './icons';
 import { featureOf, stringSlot } from './registry';
 import type { detach as Detach } from './detach';
@@ -860,7 +860,7 @@ export function createIsland(input: IslandOptions): IslandController {
       // a blob heading pokes HEAD_OUT out of the body on the edge away from the bar (the bottom when the panel opens
       // downward, else the top), so the near edge is all body and the neck meets it right at the panel gap
       const blob = !!fromC.pc?.classList.contains('mm-pc-blob'), below = blob && H_ && sg > 0;
-      if (blob) headFlips.get(fromC.pc!)?.(below);   // the same pills and padding, just moved: the panel's size holds
+      if (blob) fromC.flip?.(below);   // the same pills and padding, just moved: the panel's size holds
       if (cv) {
         /* the panel box stays its content's size and is scaled to the animated size, with the content counter-scaled:
            the clip it draws round its content follows the animation on the compositor, with no relayout or repaint.
