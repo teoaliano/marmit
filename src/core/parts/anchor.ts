@@ -54,12 +54,13 @@ function grid(kind: 'bar' | 'panel', label: () => string, value: () => AnchorVal
     // only a drag pulls it past the grid; a sprung move squishes against the edge instead
     const lim = (x: number) => Math.max(0, Math.min(2 * S.cell + S.hl, x));
     const n = el.classList.contains('mm-dragging') ? m : { l: lim(m.l), r: lim(m.r), t: lim(m.t), b: lim(m.b) };
-    // the stretch measured along the line of travel; the highlight is drawn as a pill turned onto that line
+    // the stretch measured along the line of travel; the highlight is drawn as a pill turned onto that line (at rest
+    // it is round, so it stays unturned and draws exactly as before)
     cx = (n.l + n.r) / 2; cy = (n.t + n.b) / 2;
     const along = (n.r - n.l - S.hl) * Math.abs(Math.cos(ang)) + (n.b - n.t - S.hl) * Math.abs(Math.sin(ang));
     const len = Math.max(S.hl * .55, S.hl + along), thick = Math.max(S.hl * .55, S.hl - Math.max(0, along) * .35);
     hl.style.width = len.toFixed(2) + 'px'; hl.style.height = thick.toFixed(2) + 'px';
-    hl.style.transform = `translate(${(cx - len / 2).toFixed(2)}px,${(cy - thick / 2).toFixed(2)}px) rotate(${ang.toFixed(3)}rad) scale(${press.toFixed(4)})`;
+    hl.style.transform = `translate(${(cx - len / 2).toFixed(2)}px,${(cy - thick / 2).toFixed(2)}px) ${Math.abs(along) > .01 ? `rotate(${ang.toFixed(3)}rad) ` : ''}scale(${press.toFixed(4)})`;
   });
   const aim = (b: Box, snap = false) => {
     const x = (b.l + b.r) / 2 - cx, y = (b.t + b.b) / 2 - cy;
