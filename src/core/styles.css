@@ -284,6 +284,15 @@ html.mm-grabbing, html.mm-grabbing * { cursor: grabbing !important; user-select:
    little further, so they stand out past the sides like ears */
 .mm-win > .mm-pc-blob > .mm-ph.blobbed { margin-inline: -10px; }
 .mm[data-head=out] .mm-win > .mm-pc-blob > .mm-ph.blobbed { margin-inline: -16px; }
+/* flush: the window's sides run straight from the pills down. Each pill squares the corner it shares with the side, and
+   the body squares its top corner under it, so no notch shows where the pill meets the body. The title's text starts
+   where the window's content does (the panel's 10px padding; 16px when the pill pokes out). */
+.mm:not([data-head=out]) .mm-win:not(.min) > .mm-pc-blob:not(.below) > .mm-pc-bg > .l { border-bottom-left-radius: 0; }
+.mm:not([data-head=out]) .mm-win:not(.min) > .mm-pc-blob:not(.below) > .mm-pc-bg > .r { border-bottom-right-radius: 0; }
+.mm:not([data-head=out]) .mm-win:not(.min) > .mm-pc-blob:not(.below) > .mm-pc-bg.has-l > .b { border-top-left-radius: 0; }
+.mm:not([data-head=out]) .mm-win:not(.min) > .mm-pc-blob:not(.below) > .mm-pc-bg.has-r > .b { border-top-right-radius: 0; }
+.mm-win > .mm-pc-blob > .mm-ph.blobbed > .mm-ph-t { padding-left: 10px; }
+.mm[data-head=out] .mm-win > .mm-pc-blob > .mm-ph.blobbed > .mm-ph-t { padding-left: 16px; }
 .mm-win > .mm-pc-blob > .mm-pc-bg { filter: var(--mm-head-goo) drop-shadow(0 14px 30px var(--mm-shadow)) !important; }
 .mm-win.min .mm-pc-blob > .mm-pc-bg { display: block; }
 .mm-win.min .mm-pc-blob > .mm-pc-bg > .b { display: none; }

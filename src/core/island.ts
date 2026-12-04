@@ -428,7 +428,7 @@ export function createIsland(input: IslandOptions): IslandController {
     if (title instanceof HTMLElement) title.classList.add('mm-ph-t'); else ph.prepend(h('span', 'mm-ph-t'));
     ph.append(right); ph.classList.add('blobbed'); c.pc.classList.add('mm-pc-blob');
     // their material: a body that starts HEAD_OUT below the heading's top plus a blob behind each pill, melted by a tight goo
-    const bg = h('div', 'mm-pc-bg', { 'aria-hidden': 'true' }), body = h('i', 'b'), bt = h('i'), br = h('i');
+    const bg = h('div', 'mm-pc-bg', { 'aria-hidden': 'true' }), body = h('i', 'b'), bt = h('i', 'l'), br = h('i', 'r');
     bg.append(body, bt, br); bg.style.setProperty('--mm-head-goo', `url(#${gid}-h)`); c.pc.prepend(bg);
     // the title's text starts where the first row's content does (its label, or its leading icon)
     const alignTitle = (t: HTMLElement) => {
@@ -449,7 +449,8 @@ export function createIsland(input: IslandOptions): IslandController {
       const t = ph!.querySelector<HTMLElement>('.mm-ph-t');
       if (t) alignTitle(t);
       for (const [blob, el] of [[bt, t], [br, right]] as const) {
-        if (!el || !el.offsetWidth) { blob.style.display = 'none'; continue; }
+        const on = !!el && !!el.offsetWidth; bg.classList.toggle(blob === bt ? 'has-l' : 'has-r', on);
+        if (!on) { blob.style.display = 'none'; continue; }
         blob.style.display = ''; blob.style.left = el.offsetLeft + 'px'; blob.style.top = el.offsetTop + 'px';
         blob.style.width = el.offsetWidth + 'px'; blob.style.height = el.offsetHeight + 'px';
       }
