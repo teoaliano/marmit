@@ -2,7 +2,7 @@
    dot is a filled highlight that springs between cells, stretching as it goes, and can be dragged. */
 import type { AnchorValue, AnchorX, AnchorY } from '../types';
 import { h, head, trigger, type Build } from './dom';
-import { grab, rubber, squish } from './squish';
+import { grab, rubber, squish, type Box } from './squish';
 
 export const ANCHOR_X: AnchorX[] = ['left', 'center', 'right'];
 export const ANCHOR_Y: AnchorY[] = ['top', 'center', 'bottom'];
@@ -25,8 +25,9 @@ export function anchorMove(v: AnchorValue, key: string): AnchorValue | null {
 export const anchorLabel = (x: AnchorX, y: AnchorY) =>
   x === 'center' && y === 'center' ? 'Center' : `${y[0].toUpperCase() + y.slice(1)} ${x}`;
 
-/** sizes of the two grids: on the bar it fits a 32px item; in a panel it's big enough to aim at comfortably */
-const SIZES = { bar: { cell: 9, pad: 2.5, hl: 7 }, panel: { cell: 44, pad: 6, hl: 18 } };
+/** sizes of the two grids: on the bar it fits a round 32px item (the corner cells sit inside the circle); in a panel
+    it's big enough to aim at comfortably */
+const SIZES = { bar: { cell: 7.5, pad: 4.75, hl: 6.5 }, panel: { cell: 44, pad: 6, hl: 18 } };
 
 /** the 3 × 3 grid itself: cells, keys and the sprung highlight. `pick` is called with the new value. */
 function grid(kind: 'bar' | 'panel', label: () => string, value: () => AnchorValue, pick: (v: AnchorValue) => void) {
@@ -49,15 +50,24 @@ function grid(kind: 'bar' | 'panel', label: () => string, value: () => AnchorVal
   /* the highlight rides springs (parts/squish.ts): it stretches toward where it's going and thins across that, with a
      little overshoot. Grab it and drag; past the grid's edge it pulls out like rubber, and it lands on the nearest cell. */
   const pos = (v: AnchorValue) => { const l = ANCHOR_X.indexOf(v.x) * S.cell, t = ANCHOR_Y.indexOf(v.y) * S.cell; return { l, r: l + S.hl, t, b: t + S.hl }; };
+  let ang = 0, cx = 0, cy = 0;
   const sq = squish((m, _t, press) => {
     // only a drag pulls it past the grid; a sprung move squishes against the edge instead
     const lim = (x: number) => Math.max(0, Math.min(2 * S.cell + S.hl, x));
     const n = el.classList.contains('mm-dragging') ? m : { l: lim(m.l), r: lim(m.r), t: lim(m.t), b: lim(m.b) };
-    const w = n.r - n.l, ht = n.b - n.t, sx = Math.max(0, w / S.hl - 1), sy = Math.max(0, ht / S.hl - 1);
-    const w2 = Math.max(S.hl * .55, w - S.hl * sy * .35), h2 = Math.max(S.hl * .55, ht - S.hl * sx * .35);
-    hl.style.width = w2.toFixed(2) + 'px'; hl.style.height = h2.toFixed(2) + 'px';
-    hl.style.transform = `translate(${(n.l + (w - w2) / 2).toFixed(2)}px,${(n.t + (ht - h2) / 2).toFixed(2)}px) scale(${press.toFixed(4)})`;
+    // the stretch measured along the line of travel; the highlight is drawn as a pill turned onto that line (at rest
+    // it is round, so it stays unturned and draws exactly as before)
+    cx = (n.l + n.r) / 2; cy = (n.t + n.b) / 2;
+    const along = (n.r - n.l - S.hl) * Math.abs(Math.cos(ang)) + (n.b - n.t - S.hl) * Math.abs(Math.sin(ang));
+    const len = Math.max(S.hl * .55, S.hl + along), thick = Math.max(S.hl * .55, S.hl - Math.max(0, along) * .35);
+    hl.style.width = len.toFixed(2) + 'px'; hl.style.height = thick.toFixed(2) + 'px';
+    hl.style.transform = `translate(${(cx - len / 2).toFixed(2)}px,${(cy - thick / 2).toFixed(2)}px) ${Math.abs(along) > .01 ? `rotate(${ang.toFixed(3)}rad) ` : ''}scale(${press.toFixed(4)})`;
   });
+  const aim = (b: Box, snap = false) => {
+    const x = (b.l + b.r) / 2 - cx, y = (b.t + b.b) / 2 - cy;
+    if (Math.hypot(x, y) > .5) ang = Math.atan2(y, x);
+    sq.to(b, snap);
+  };
   const MAX = 2 * S.cell, D = S.cell * .45;
   const axis = (p: number): [number, number] => {
     let lo = p, hi = p + S.hl;
@@ -72,13 +82,13 @@ function grid(kind: 'bar' | 'panel', label: () => string, value: () => AnchorVal
       if (!b || b.getAttribute('aria-checked') !== 'true') return false;
       const t = pos(value()); fx = t.l; fy = t.t; sq.press(.8); return true;
     },
-    move: (dx, dy) => { const [l, r] = axis(fx + dx), [t, b] = axis(fy + dy); sq.to({ l, r, t, b }); },
+    move: (dx, dy) => { const [l, r] = axis(fx + dx), [t, b] = axis(fy + dy); aim({ l, r, t, b }); },
     end: dragged => {
       sq.press(1);
       if (!dragged) return;
       const n = sq.target, i = Math.round(Math.max(0, Math.min(MAX, (n.l + n.r - S.hl) / 2)) / S.cell), j = Math.round(Math.max(0, Math.min(MAX, (n.t + n.b - S.hl) / 2)) / S.cell);
       const v = { x: ANCHOR_X[i], y: ANCHOR_Y[j] }, cur = value();
-      if (v.x !== cur.x || v.y !== cur.y) pick(v); else sq.to(pos(cur));
+      if (v.x !== cur.x || v.y !== cur.y) pick(v); else aim(pos(cur));
     },
   });
   return {
@@ -88,7 +98,7 @@ function grid(kind: 'bar' | 'panel', label: () => string, value: () => AnchorVal
       el.setAttribute('aria-label', label());
       cells.forEach(b => { const on = b.dataset.x === v.x && b.dataset.y === v.y; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; });
       // the first placement (and a detached element) jumps straight there
-      sq.to(pos(v), !placed || !el.isConnected); placed = true;
+      aim(pos(v), !placed || !el.isConnected); placed = true;
     },
     destroy() { sq.destroy(); },
   };
