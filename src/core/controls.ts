@@ -98,10 +98,13 @@ const segmentedB: Build = (c, ctx) => {
   arrows(el, 'button', b => b.click());
   const btns = () => [...el.querySelectorAll<HTMLElement>(':scope > button')];
   // stretched along the move, it thins a little across it (and squeezes while held), like the slider's rubber
+  // the row's width, kept by the ResizeObserver below: the thumb reads it every frame it moves, and a layout read there
+  // (after other controls' writes in the same frame) would force a layout
+  let rowW = -1;
   const sq = squish((n, t, press) => {
     // only a drag pulls it past the track; a sprung move squishes against the end instead
     let { l, r } = n;
-    if (!el.classList.contains('mm-dragging')) { const W = el.clientWidth; l = Math.max(0, l); r = Math.min(W || r, r); }
+    if (!el.classList.contains('mm-dragging')) { const W = rowW >= 0 ? rowW : el.clientWidth; l = Math.max(0, l); r = Math.min(W || r, r); }
     const w = Math.max(4, r - l), s = Math.max(0, Math.min(.6, w / Math.max(1, t.r - t.l) - 1));
     thumb.style.width = w.toFixed(2) + 'px';
     thumb.style.transform = `translateX(${l.toFixed(2)}px) scaleY(${(press * (1 - s * .4)).toFixed(4)})`;
@@ -155,7 +158,7 @@ const segmentedB: Build = (c, ctx) => {
     sq.to(box(on), snap || !laid || !el.isConnected); laid = true;
   };
   // a row created hidden (offscreen, in a closed tab) is placed once it gets a size; a resize is not a choice, so it jumps
-  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => place(true)) : null;
+  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { rowW = el.clientWidth; place(true); }) : null;
   ro?.observe(el);
   c.apply = () => {
     btns().forEach(b => { const v = b.dataset.v === c.value; b.setAttribute('aria-checked', String(v)); b.tabIndex = v ? 0 : -1; });
@@ -172,7 +175,12 @@ const switchB: Build = (c, ctx) => {
   /* the knob rides springs: held, it widens toward the other side; dragged, it follows and pulls out like rubber past
      either end; let go past the middle and it flips */
   const IN = 3, GROW = 5;
-  const dims = () => { const W = b.offsetWidth || 38, k = (b.offsetHeight || 22) - 2 * IN; return { W, k, off: IN, on: W - IN - k }; };
+  // the switch's size, kept by the ResizeObserver below: the knob reads it every frame it moves (see the segmented row)
+  let size: [number, number] | null = null;
+  const dims = () => {
+    const [bw, bh] = size ?? [b.offsetWidth, b.offsetHeight], W = bw || 38, k = (bh || 22) - 2 * IN;
+    return { W, k, off: IN, on: W - IN - k };
+  };
   const sq = squish((n, t, press) => {
     const w = n.r - n.l, s = Math.max(0, Math.min(.6, w / Math.max(1, t.r - t.l) - 1));
     let { l, r } = n;
@@ -210,7 +218,7 @@ const switchB: Build = (c, ctx) => {
   window.addEventListener('blur', blur);
   const place = (snap = false) => { if (!b.offsetWidth) return; sq.to(rest(), snap || !laid || !b.isConnected); laid = true; };
   // a switch created hidden (offscreen, in a closed tab) is placed once it gets a size; a resize is not a flip, so it jumps
-  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => place(true)) : null;
+  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { size = [b.offsetWidth, b.offsetHeight]; place(true); }) : null;
   ro?.observe(b);
   c.apply = () => {
     b.setAttribute('aria-checked', String(!!c.value));

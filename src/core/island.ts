@@ -520,7 +520,7 @@ export function createIsland(input: IslandOptions): IslandController {
   closeBtn.addEventListener('pointerdown', e => { if (e.button === 0) { closeDown = true; kick(); } });
 
   /* ---------------- tooltip ---------------- */
-  let tipTimer: ReturnType<typeof setTimeout> | undefined, tipFor: Ctl | null = null, warmUntil = 0;
+  let tipTimer: ReturnType<typeof setTimeout> | undefined, tipFor: Ctl | null = null, warmUntil = 0, tipW = 0, tipH = 0;
   const tipText = (c: Ctl) => {
     const t = c.cfg.tooltip; if (t === false) return null; if (typeof t === 'string') return t;
     if (c.type === 'button' || ((c.panel && !c.follow))) return c.cfg.label as string;
@@ -530,12 +530,14 @@ export function createIsland(input: IslandOptions): IslandController {
   function showTip(c: Ctl) {
     const t = tipText(c); if (!t || dragging || openC === c || collapsed || root.closest('.mm-pc')) return;
     tipFor = c; tip.textContent = t; tip.classList.add('on');
+    // measured once here: placeTip runs every frame the bar moves, after that frame's writes, where a read forces a layout
+    tipW = tip.offsetWidth; tipH = tip.offsetHeight;
     c.el.setAttribute('aria-describedby', tip.id);
     placeTip();
   }
   function placeTip() {
     if (!tipFor) return;
-    const [nx, ny] = normal(), w = tip.offsetWidth, ht = tip.offsetHeight, depth = Math.abs(nx) ? w : ht, d = H / 2 + 10 + depth / 2;
+    const [nx, ny] = normal(), w = tipW, ht = tipH, depth = Math.abs(nx) ? w : ht, d = H / 2 + 10 + depth / 2;
     tip.style.transform = `translate(${tipFor.x + nx * d - w / 2}px,${tipFor.y + ny * d - ht / 2}px)`;
   }
   function hideTip() {

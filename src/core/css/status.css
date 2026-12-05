@@ -1,4 +1,9 @@
 .mm-status { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 8px 0 6px; }
 .mm-status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--tone, var(--mm-success)); box-shadow: 0 0 0 3px color-mix(in oklch, var(--tone, var(--mm-success)) 25%, transparent); }
-.mm-status.pulse::before { animation: mm-pulse 2s ease-in-out infinite; }
-@keyframes mm-pulse { 50% { box-shadow: 0 0 0 5px color-mix(in oklch, var(--tone, var(--mm-success)) 0%, transparent); } }
+/* the pulse is a disc behind the dot's ring that grows and fades on the compositor (an animated box-shadow repaints
+   every frame for as long as the status shows). It is drawn at its widest (8.5px radius: the dot's 3.5 plus 5) and
+   scaled down to rest as the ring (6.5px), so it is never scaled up past the size it was rasterised at. */
+.mm-status.pulse::before { box-shadow: none; }
+.mm-status.pulse::after { content: ""; position: absolute; left: 1px; top: 50%; width: 17px; height: 17px; margin-top: -8.5px; border-radius: 50%; pointer-events: none;
+  background: var(--tone, var(--mm-success)); opacity: .25; transform: scale(.7647); animation: mm-pulse 2s ease-in-out infinite; }
+@keyframes mm-pulse { 50% { opacity: 0; transform: none; } }

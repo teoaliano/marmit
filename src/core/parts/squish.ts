@@ -1,8 +1,9 @@
 /* squish: the slider's rubbery feel for controls whose chosen mark slides (the segmented thumb, the switch knob, the
    anchor highlight). The mark is a box whose four edges each ride their own spring. The edge in the direction of travel
    is stiffer than the one behind, so a move stretches the mark and lets it catch up with a little overshoot. A press
-   squashes it, and dragging it past an end pulls it out like rubber (see `rubber`). One rAF loop runs only while it moves. */
-import { isReduced } from '../physics';
+   squashes it, and dragging it past an end pulls it out like rubber (see `rubber`). It steps on the islands' shared
+   frame loop, only while it moves, so its writes land in the loop's write phase with everything else's. */
+import { addSystem, isReduced, kick as wake, removeSystem } from '../physics';
 
 /** rubber band: how far an overscroll of x px shows, flattening toward d (the slider's curve) */
 export const rubber = (x: number, d: number) => Math.sign(x) * (1 - 1 / (Math.abs(x) * .55 / d + 1)) * d;
@@ -15,24 +16,29 @@ const LEAD = 1100, TRAIL = 420, EVEN = 700, Z = .62, PRESS_K = 900, PRESS_Z = .4
 export function squish(draw: (now: Box, target: Box, press: number) => void) {
   const mk = (): S => ({ x: 0, v: 0, t: 0 });
   const e = { l: mk(), r: mk(), t: mk(), b: mk() }, p: S = { x: 1, v: 0, t: 1 };
-  let raf = 0, last = 0, placed = false, dx = 0, dy = 0;
+  let live = false, placed = false, dx = 0, dy = 0;
   const go = (s: S, k: number, z: number, h: number) => { s.v += (k * (s.t - s.x) - 2 * Math.sqrt(k) * z * s.v) * h; s.x += s.v * h; };
   const rest = (s: S) => Math.abs(s.t - s.x) < .03 && Math.abs(s.v) < .6;
   const paint = () => draw({ l: e.l.x, r: e.r.x, t: e.t.x, b: e.b.x }, { l: e.l.t, r: e.r.t, t: e.t.t, b: e.b.t }, p.x);
   const settle = () => { for (const s of [e.l, e.r, e.t, e.b, p]) { s.x = s.t; s.v = 0; } };
-  const frame = (now: number) => {
-    const dt = Math.min(1 / 30, (now - last) / 1000 || 1 / 60); last = now;
-    // leading edge stiff, trailing edge soft: the stretch
-    const kl = dx < 0 ? LEAD : dx > 0 ? TRAIL : EVEN, kr = dx > 0 ? LEAD : dx < 0 ? TRAIL : EVEN;
-    const kt = dy < 0 ? LEAD : dy > 0 ? TRAIL : EVEN, kb = dy > 0 ? LEAD : dy < 0 ? TRAIL : EVEN;
-    for (let i = 0; i < 4; i++) {
-      const h = dt / 4;
-      go(e.l, kl, Z, h); go(e.r, kr, Z, h); go(e.t, kt, Z, h); go(e.b, kb, Z, h); go(p, PRESS_K, PRESS_Z, h);
-    }
-    if ([e.l, e.r, e.t, e.b, p].every(rest)) { settle(); dx = dy = 0; raf = 0; } else raf = requestAnimationFrame(frame);
-    paint();
+  const stop = () => { live = false; removeSystem(sys); };
+  const sys = {
+    tick(h: number, n: number) {
+      const dt = Math.min(1 / 30, h * n);
+      // leading edge stiff, trailing edge soft: the stretch
+      const kl = dx < 0 ? LEAD : dx > 0 ? TRAIL : EVEN, kr = dx > 0 ? LEAD : dx < 0 ? TRAIL : EVEN;
+      const kt = dy < 0 ? LEAD : dy > 0 ? TRAIL : EVEN, kb = dy > 0 ? LEAD : dy < 0 ? TRAIL : EVEN;
+      for (let i = 0; i < 4; i++) {
+        const q = dt / 4;
+        go(e.l, kl, Z, q); go(e.r, kr, Z, q); go(e.t, kt, Z, q); go(e.b, kb, Z, q); go(p, PRESS_K, PRESS_Z, q);
+      }
+      const done = [e.l, e.r, e.t, e.b, p].every(rest);
+      if (done) { settle(); dx = dy = 0; stop(); }
+      paint();
+      return !done;
+    },
   };
-  const kick = () => { if (isReduced()) { settle(); paint(); return; } if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } };
+  const kick = () => { if (isReduced()) { settle(); paint(); return; } if (!live) { live = true; addSystem(sys); wake(); } };
   return {
     /** move to a box; the first call (or `snap`) jumps there */
     to(b: Box, snap = false) {
@@ -46,7 +52,7 @@ export function squish(draw: (now: Box, target: Box, press: number) => void) {
     /** squash while held: 1 is rest, below 1 squeezes */
     press(f: number) { if (p.t === f) return; p.t = f; if (placed) kick(); },
     get target(): Box { return { l: e.l.t, r: e.r.t, t: e.t.t, b: e.b.t }; },
-    destroy() { cancelAnimationFrame(raf); raf = 0; },
+    destroy() { stop(); },
   };
 }
 
