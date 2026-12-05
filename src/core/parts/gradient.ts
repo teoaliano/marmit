@@ -4,6 +4,7 @@
 import type { GradientShape, GradientStop, GradientValue } from '../types';
 import { clamp } from '../physics';
 import { arrows, h, head, ic, segLit, trigger, type Build } from './dom';
+import * as I from '../icons';
 import { clickToType, scrub, stepKey } from './num';
 
 /* ---------- pure maths (exported for tests) ---------- */
@@ -300,7 +301,7 @@ export const gradient: Build = (c, ctx) => {
     const hex = h('input', 'mm-ghex', { type: 'text', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Colour' });
     const pos = h('span', 'mm-gpos-v', { role: 'spinbutton', tabindex: 0, 'aria-label': 'Position', 'aria-valuemin': 0, 'aria-valuemax': 100 });
     const unit = h('span', 'mm-unit mm-gscrub', { 'aria-hidden': 'true' }, '%');
-    const rm = h('button', 'mm-gbtn', { type: 'button', 'aria-label': 'Remove stop' }, ic('minus'));
+    const rm = h('button', 'mm-gbtn', { type: 'button', 'aria-label': 'Remove stop' }, ic(I.minus));
     const el = h('div', 'mm-gstop', { role: 'group' }, grip, chipEl, hex, h('span', 'mm-gpos', {}, pos, unit), rm);
     const stop = () => list[idx(id)];
     el.addEventListener('pointerdown', () => select(id));
@@ -389,7 +390,7 @@ export const gradient: Build = (c, ctx) => {
       flip.addEventListener('click', () => { list = flipStops(list); commit(); });
       const rot = h('button', 'mm-gbtn', { type: 'button', 'aria-label': 'Rotate 90°', title: 'Rotate 90°' }, rotIcon());
       rot.addEventListener('click', () => { angle = wrapAngle(angle + 90); commit(); });
-      const add = h('button', 'mm-gbtn', { type: 'button', 'aria-label': 'Add stop', title: 'Add stop' }, ic('plus'));
+      const add = h('button', 'mm-gbtn', { type: 'button', 'aria-label': 'Add stop', title: 'Add stop' }, ic(I.plus));
       add.addEventListener('click', () => insert(widestGap(list)));
       // angle: scrub the word or the °, click the number to type, arrows step (wrapping round 360)
       const angleLab = h('span', 'mm-gscrub mm-glab', { 'aria-hidden': 'true' }, 'Angle');

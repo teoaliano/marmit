@@ -3,14 +3,40 @@
 import { clamp } from './physics';
 import type { IslandItem, IslandItemType, MenuEntry, OptionInput } from './types';
 import { arrows, h, head, ic, opt, segLit, signature, trigger, type Build, type Ctl, type Ctx } from './parts/dom';
-import { fields } from './parts/fields';
-import { anchor } from './parts/anchor';
-import { pad } from './parts/pad';
-import { transition } from './parts/transition';
-import { gradient } from './parts/gradient';
-import { color } from './parts/color';
+import { registered, type Control } from './registry';
+import type { Sheet } from './styles';
+import * as I from './icons';
+import { fields as fieldsB } from './parts/fields';
+import { anchor as anchorB } from './parts/anchor';
+import { pad as padB } from './parts/pad';
+import { transition as transitionB } from './parts/transition';
+import { gradient as gradientB } from './parts/gradient';
+import { color as colorB } from './parts/color';
 import { sliderVariant } from './parts/slider';
-import { knobs } from './parts/knobs';
+import { knobs as knobsB } from './parts/knobs';
+import segCss from './css/segmented.css';
+import segLitCss from './css/seglit.css';
+import switchCss from './css/switch.css';
+import sliderCss from './css/slider.css';
+import stepperCss from './css/stepper.css';
+import dotsCss from './css/dots.css';
+import fieldCss from './css/field.css';
+import statusCss from './css/status.css';
+import avatarsCss from './css/avatars.css';
+import progressCss from './css/progress.css';
+import rowsCss from './css/rows.css';
+import tilesCss from './css/tiles.css';
+import commandCss from './css/command.css';
+import emptyCss from './css/empty.css';
+import colorCss from './css/color.css';
+import numCss from './parts/num.css';
+import sliderPartCss from './parts/slider.css';
+import fieldsPartCss from './parts/fields.css';
+import anchorPartCss from './parts/anchor.css';
+import padPartCss from './parts/pad.css';
+import transitionPartCss from './parts/transition.css';
+import gradientPartCss from './parts/gradient.css';
+import colorPartCss from './parts/color.css';
 import { grab, rubber, squish } from './parts/squish';
 export { h, signature, type Build, type Ctl, type Ctx, type PanelDef } from './parts/dom';
 
@@ -45,7 +71,7 @@ const button: Build = (c, ctx) => {
   c.apply = () => { if (c.cfg.toggle) { el.classList.toggle('on', !!c.value); el.setAttribute('aria-pressed', String(!!c.value)); } else { el.classList.remove('on'); el.removeAttribute('aria-pressed'); } };
 };
 
-const pill: Build = (c, ctx) => {
+const pillB: Build = (c, ctx) => {
   const el = h('button', 'mm-pill', { type: 'button' }); c.el = el; c.dent = true; c.drag = true; c.follow = true;
   el.addEventListener('click', e => { c.cfg.onClick?.(e); ctx.action(c); });
   c.render = () => {
@@ -63,7 +89,7 @@ const label: Build = c => {
   c.render = () => { el.textContent = c.cfg.text; el.classList.toggle('ink', c.cfg.muted === false); };
 };
 
-const segmented: Build = (c, ctx) => {
+const segmentedB: Build = (c, ctx) => {
   const el = h('div', 'mm-seg', { role: 'radiogroup' }), thumb = h('i', 'mm-seg-thumb', { 'aria-hidden': 'true' });
   thumb.style.transition = 'none';   // the thumb rides springs (parts/squish.ts), not a CSS transition
   segLit(el, thumb);
@@ -138,7 +164,7 @@ const segmented: Build = (c, ctx) => {
   c.destroy = () => { sq.destroy(); ro?.disconnect(); };
 };
 
-const sw: Build = (c, ctx) => {
+const switchB: Build = (c, ctx) => {
   const el = h('div', 'mm-labeled'), lab = h('span', 'mm-label'), b = h('button', 'mm-switch sq', { type: 'button', role: 'switch' });
   el.append(lab, b); c.el = el; c.follow = true; c.hasValue = true; c.drag = true; c.value = !!c.cfg.value;
   b.addEventListener('click', () => { c.value = !c.value; c.apply(); ctx.emit(c, c.value); });
@@ -194,12 +220,12 @@ const sw: Build = (c, ctx) => {
 };
 
 /** a slider: fill (default), notched or knob; see parts/slider.ts */
-const slider: Build = (c, ctx) => sliderVariant(c, ctx, c.cfg.variant ?? 'fill');
+const sliderB: Build = (c, ctx) => sliderVariant(c, ctx, c.cfg.variant ?? 'fill');
 
-const stepper: Build = (c, ctx) => {
+const stepperB: Build = (c, ctx) => {
   const el = h('div', 'mm-labeled'), lab = h('span', 'mm-label'), box = h('div', 'mm-stepper', { role: 'spinbutton', tabindex: 0 }),
-    dn = h('button', '', { type: 'button', 'aria-label': 'Decrease', tabindex: -1 }, ic('minus')), out = h('span', 'mm-value'),
-    up = h('button', '', { type: 'button', 'aria-label': 'Increase', tabindex: -1 }, ic('plus'));
+    dn = h('button', '', { type: 'button', 'aria-label': 'Decrease', tabindex: -1 }, ic(I.minus)), out = h('span', 'mm-value'),
+    up = h('button', '', { type: 'button', 'aria-label': 'Increase', tabindex: -1 }, ic(I.plus));
   box.append(dn, out, up); el.append(lab, box); c.el = el; c.follow = true; c.hasValue = true; c.drag = true;
   const lim = () => ({ min: c.cfg.min ?? -Infinity, max: c.cfg.max ?? Infinity, step: c.cfg.step ?? 1 });
   const by = (n: number) => { const { min, max, step } = lim(), v = clamp(+(((c.value as number) + n * step).toFixed(6)), min, max); if (v !== c.value) { c.value = v; c.apply(); ctx.emit(c, v); } };
@@ -236,21 +262,21 @@ const dots = (thumbs: boolean): Build => (c, ctx) => {
   c.apply = () => el.querySelectorAll<HTMLElement>('button').forEach(b => { const v = b.dataset.v === c.value; b.setAttribute('aria-checked', String(v)); b.tabIndex = v ? 0 : -1; });
 };
 
-const field: Build = (c, ctx) => {
+const fieldB: Build = (c, ctx) => {
   const el = h('label', 'mm-field'), icon = h('span', 'mm-ic'), input = h('input', '', { type: 'text', spellcheck: 'false' });
   el.append(icon, input); el.dataset.mmNodrag = ''; c.el = el; c.follow = true; c.hasValue = true; c.value = c.cfg.value ?? '';
   input.addEventListener('input', () => { c.value = input.value; ctx.emit(c, c.value); });
   input.addEventListener('keydown', e => { if (e.key === 'Enter') c.cfg.onSubmit?.(input.value); e.stopPropagation(); });
   c.render = () => {
     el.style.width = (c.cfg.width ?? 160) + 'px'; input.placeholder = c.cfg.placeholder ?? ''; input.setAttribute('aria-label', c.cfg.label ?? c.cfg.placeholder ?? 'Text');
-    ctx.slot(c.key + '/icon', c.cfg.icon === undefined ? 'search' : c.cfg.icon, icon); icon.hidden = c.cfg.icon === null;
+    ctx.slot(c.key + '/icon', c.cfg.icon === undefined ? I.search : c.cfg.icon, icon); icon.hidden = c.cfg.icon === null;
   };
   c.apply = () => { if (input.value !== c.value) input.value = String(c.value ?? ''); };
 };
 
 const search: Build = (c, ctx) => {
   const el = h('div', 'mm-search', { role: 'button', tabindex: 0, 'aria-expanded': 'false' }), input = h('input', '', { type: 'text', tabindex: -1, spellcheck: 'false' });
-  el.append(ic('search'), input); c.el = el; c.follow = false; c.hasValue = true; c.open = false; c.value = c.cfg.value ?? ''; c.dent = true; c.drag = true;
+  el.append(ic(I.search), input); c.el = el; c.follow = false; c.hasValue = true; c.open = false; c.value = c.cfg.value ?? ''; c.dent = true; c.drag = true;
   (c as any).input = input;
   el.addEventListener('pointerdown', e => { if (c.open && e.target !== input) { e.preventDefault(); input.focus({ preventScroll: true }); } });
   el.addEventListener('click', () => { if (!c.open) ctx.setSearch(c, true); });
@@ -266,7 +292,7 @@ const search: Build = (c, ctx) => {
   c.apply = () => { if (input.value !== c.value) input.value = String(c.value ?? ''); };
 };
 
-const status: Build = c => {
+const statusB: Build = c => {
   const el = h('span', 'mm-status', { role: 'status' }); c.el = el; c.follow = true; c.drag = true;
   c.render = () => {
     el.textContent = c.cfg.label; el.classList.toggle('pulse', c.cfg.pulse !== false);
@@ -274,7 +300,7 @@ const status: Build = c => {
   };
 };
 
-const avatars: Build = c => {
+const avatarsB: Build = c => {
   const el = h('div', 'mm-avatars', { role: 'group' }); c.el = el; c.follow = true; c.drag = true;
   const COLORS = ['#facc15', '#38bdf8', '#fb923c', '#a3e635', '#f472b6', '#a78bfa'];
   c.render = () => {
@@ -289,7 +315,7 @@ const avatars: Build = c => {
   };
 };
 
-const progress: Build = (c, ctx) => {
+const progressB: Build = (c, ctx) => {
   const el = h('div', 'mm-ring', { role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100 }), num = h('span');
   el.innerHTML = '<svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="11"/><circle class="arc" cx="14" cy="14" r="11" stroke-linecap="round" stroke-dasharray="69.12" stroke-dashoffset="69.12"/></svg>';
   el.append(num); c.el = el; c.hasValue = true; c.value = c.cfg.value ?? 0; c.drag = true;
@@ -314,7 +340,7 @@ const custom: Build = (c, ctx) => {
 
 function rowsKeys(root: HTMLElement) { arrows(root, '[data-mm-focus]'); }
 
-const menu: Build = (c, ctx) => {
+const menuB: Build = (c, ctx) => {
   const renderTrigger = trigger(c, ctx);
   c.render = () => renderTrigger();
   c.panel = {
@@ -324,7 +350,7 @@ const menu: Build = (c, ctx) => {
       (c.cfg.items as (MenuEntry | 'separator')[]).forEach((m, i) => {
         if (m === 'separator') { list.append(h('div', 'mm-rsep', { role: 'separator' })); return; }
         const row = h('button', 'mm-row' + (m.danger ? ' danger' : ''), { type: 'button', role: m.checked !== undefined ? 'menuitemcheckbox' : 'menuitem', 'data-mm-focus': '', 'aria-disabled': m.disabled ? 'true' : undefined, 'aria-checked': m.checked !== undefined ? String(m.checked) : undefined });
-        if (m.checked !== undefined) row.append(Object.assign(ic('check'), { className: 'mm-ic mm-check' }));
+        if (m.checked !== undefined) row.append(Object.assign(ic(I.check), { className: 'mm-ic mm-check' }));
         if (m.icon) { const s = h('span', 'mm-ic'); ctx.slot(`${c.key}/p/${i}/icon`, m.icon, s); row.append(s); }
         row.append(h('span', 'mm-rl', {}, m.label));
         if (m.shortcut) row.append(h('kbd', '', {}, m.shortcut)); else if (m.hint) row.append(h('span', 'mm-hint', {}, m.hint));
@@ -342,7 +368,7 @@ const menu: Build = (c, ctx) => {
   };
 };
 
-const select: Build = (c, ctx) => {
+const selectB: Build = (c, ctx) => {
   c.hasValue = true;
   const opts = () => (c.cfg.options as OptionInput[]).map(opt);
   const renderTrigger = trigger(c, ctx, () => opts().find(o => o.value === c.value)?.label ?? c.cfg.label);
@@ -357,7 +383,7 @@ const select: Build = (c, ctx) => {
       const list = h('div', 'mm-rows', { role: 'menu', 'aria-label': c.cfg.label });
       opts().forEach((o, i) => {
         const row = h('button', 'mm-row', { type: 'button', role: 'menuitemradio', 'data-mm-focus': '', 'data-v': o.value, 'aria-checked': String(o.value === c.value) });
-        row.append(Object.assign(ic('check'), { className: 'mm-ic mm-check' }));
+        row.append(Object.assign(ic(I.check), { className: 'mm-ic mm-check' }));
         if (o.icon) { const s = h('span', 'mm-ic'); ctx.slot(`${c.key}/p/${i}/icon`, o.icon, s); row.append(s); }
         row.append(h('span', 'mm-rl', {}, o.label ?? o.value));
         row.addEventListener('click', () => { if (c.value !== o.value) { c.value = o.value; c.apply(); ctx.emit(c, c.value); } ctx.closePanel(true); });
@@ -371,7 +397,7 @@ const select: Build = (c, ctx) => {
   };
 };
 
-const grid: Build = (c, ctx) => {
+const gridB: Build = (c, ctx) => {
   const renderTrigger = trigger(c, ctx);
   c.render = () => renderTrigger();
   c.panel = {
@@ -393,7 +419,7 @@ const grid: Build = (c, ctx) => {
   };
 };
 
-const command: Build = (c, ctx) => {
+const commandB: Build = (c, ctx) => {
   const renderTrigger = trigger(c, ctx);
   c.render = () => renderTrigger();
   let input: HTMLInputElement, list: HTMLElement, empty: HTMLElement;
@@ -411,7 +437,7 @@ const command: Build = (c, ctx) => {
     build(pc) {
       ctx.dropSlots(c.key + '/p/');
       input = h('input', '', { type: 'text', placeholder: c.cfg.placeholder ?? 'Search', 'aria-label': c.cfg.label, spellcheck: 'false' });
-      const box = h('div', 'mm-cmd', {}, ic('search'), input);
+      const box = h('div', 'mm-cmd', {}, ic(I.search), input);
       list = h('div', 'mm-rows', { role: 'listbox', 'aria-label': c.cfg.label });
       empty = h('div', 'mm-empty', {}, c.cfg.empty ?? 'No results'); empty.hidden = true;
       (c.cfg.items as any[]).forEach((it, i) => {
@@ -438,7 +464,7 @@ const command: Build = (c, ctx) => {
   };
 };
 
-const panel: Build = (c, ctx) => {
+const panelB: Build = (c, ctx) => {
   const renderTrigger = trigger(c, ctx);
   c.render = () => renderTrigger();
   c.panel = {
@@ -451,11 +477,36 @@ const panel: Build = (c, ctx) => {
   };
 };
 
-const BUILDERS: Record<IslandItemType, Build> = {
-  button, pill, separator, spacer, label, segmented, switch: sw, slider, stepper, swatches: dots(false), thumbs: dots(true),
-  field, search, status, avatars, progress, custom, menu, select, grid, color, command, panel,
-  fields, anchor, pad, transition, gradient, knobs,
-};
+/* the bar's basics, always there */
+const CORE: Partial<Record<IslandItemType, Build>> = { button, separator, spacer, label, search, custom };
+
+const def = (type: IslandItemType, build: Build, css?: Sheet[]): Control => ({ type, build, css });
+/* each sheet's rank keeps the order they had as one stylesheet: the controls' rules (10–24) came after the engine's,
+   detachable panels (30, in detach.ts) after those, then the editors' sheets (40–47) */
+// no spreads or shared arrays in these: a bundler must see each definition as pure to drop the unused ones
+export const pill = /* @__PURE__ */ def('pill', pillB);
+export const segmented = /* @__PURE__ */ def('segmented', segmentedB, [[10, segCss], [11, segLitCss]]);
+export const toggleSwitch = /* @__PURE__ */ def('switch', switchB, [[12, switchCss]]);
+export const slider = /* @__PURE__ */ def('slider', sliderB, [[13, sliderCss], [40, numCss], [41, sliderPartCss]]);
+export const stepper = /* @__PURE__ */ def('stepper', stepperB, [[14, stepperCss]]);
+export const swatches = /* @__PURE__ */ def('swatches', /* @__PURE__ */ dots(false), [[15, dotsCss]]);
+export const thumbs = /* @__PURE__ */ def('thumbs', /* @__PURE__ */ dots(true), [[15, dotsCss]]);
+export const field = /* @__PURE__ */ def('field', fieldB, [[16, fieldCss]]);
+export const status = /* @__PURE__ */ def('status', statusB, [[17, statusCss]]);
+export const avatars = /* @__PURE__ */ def('avatars', avatarsB, [[18, avatarsCss]]);
+export const progress = /* @__PURE__ */ def('progress', progressB, [[19, progressCss]]);
+export const menu = /* @__PURE__ */ def('menu', menuB, [[20, rowsCss]]);
+export const select = /* @__PURE__ */ def('select', selectB, [[20, rowsCss]]);
+export const grid = /* @__PURE__ */ def('grid', gridB, [[21, tilesCss]]);
+export const command = /* @__PURE__ */ def('command', commandB, [[20, rowsCss], [23, commandCss], [24, emptyCss]]);
+export const panel = /* @__PURE__ */ def('panel', panelB);
+export const color = /* @__PURE__ */ def('color', colorB, [[10, segCss], [11, segLitCss], [40, numCss], [22, colorCss], [47, colorPartCss]]);
+export const fields = /* @__PURE__ */ def('fields', fieldsB, [[40, numCss], [42, fieldsPartCss]]);
+export const anchor = /* @__PURE__ */ def('anchor', anchorB, [[43, anchorPartCss]]);
+export const pad = /* @__PURE__ */ def('pad', padB, [[40, numCss], [44, padPartCss]]);
+export const transition = /* @__PURE__ */ def('transition', transitionB, [[10, segCss], [11, segLitCss], [13, sliderCss], [20, rowsCss], [24, emptyCss], [40, numCss], [45, transitionPartCss]]);
+export const gradient = /* @__PURE__ */ def('gradient', gradientB, [[10, segCss], [11, segLitCss], [40, numCss], [46, gradientPartCss]]);
+export const knobs = /* @__PURE__ */ def('knobs', knobsB, [[13, sliderCss], [40, numCss], [41, sliderPartCss]]);
 
 export function createControl(key: string, cfg: IslandItem, ctx: Ctx): Ctl {
   const c = {
@@ -463,8 +514,8 @@ export function createControl(key: string, cfg: IslandItem, ctx: Ctx): Ctl {
     hasValue: false, sig: '', x: 0, y: 0, angle: 0, u: 0,
     apply() {}, render() {},
   } as Ctl;
-  const build = BUILDERS[cfg.type];
-  if (!build) throw new Error(`[marmit] unknown item type "${(cfg as { type: string }).type}"`);
+  const build = CORE[cfg.type] ?? registered(cfg.type)?.build;
+  if (!build) throw new Error(`[marmit] "${(cfg as { type: string }).type}" isn't registered: import it from marmit and call use(${(cfg as { type: string }).type === 'switch' ? 'toggleSwitch' : (cfg as { type: string }).type}) once`);
   build(c, ctx);
   if (c.hasValue && 'value' in cfg && (cfg as { value?: unknown }).value !== undefined) c.value = (cfg as { value?: unknown }).value;
   c.el.classList.add('mm-item');

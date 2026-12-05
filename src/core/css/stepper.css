@@ -1,0 +1,6 @@
+.mm-stepper { display: flex; align-items: center; height: 32px; border-radius: 999px; background: var(--mm-tint); }
+.mm-stepper button { width: 32px; height: 32px; border: 0; padding: 0; background: none; cursor: pointer; border-radius: 50%; display: grid; place-items: center; opacity: .75;
+  transition: background .2s ease-out, opacity .2s ease-out; }
+.mm-stepper button:hover { opacity: 1; background: var(--mm-tint); }
+.mm-stepper button:disabled { opacity: .25; pointer-events: none; }
+.mm-stepper .mm-ic { width: 12px; height: 12px; }

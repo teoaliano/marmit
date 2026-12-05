@@ -74,6 +74,31 @@ await page.mouse.move(5, 5); await wait(200);
 await page.mouse.click(...await dockBtn('Light theme')); await wait(300);
 await page.mouse.click(...await dockBtn('Fill'));
 await shot('15-light', { x: 0, y: 0, width: 1000, height: 1400 });
+// a panel opened right after createIsland grows out of its trigger (not from the stage's corner)
+const grown = await page.evaluate(() => new Promise(res => {
+  const host = document.createElement('div'); host.style.cssText = 'position:fixed;inset:0;pointer-events:none'; document.body.append(host);
+  const isl = Marmit.createIsland({ container: host, mode: 'contained', label: 'Open at once', items: [{ type: 'button', label: 'A', icon: Marmit.icons.plus }, { type: 'menu', id: 'm', label: 'View', trigger: 'pill', items: [{ label: 'Zoom in' }] }] });
+  isl.open('m');
+  requestAnimationFrame(() => {
+    const p = isl.el.querySelector('.mm-panel').getBoundingClientRect(), t = isl.el.querySelector('[data-mm-key="m"]').getBoundingClientRect();
+    isl.destroy(); host.remove();
+    res(Math.hypot(p.left + p.width / 2 - (t.left + t.width / 2), p.top + p.height / 2 - (t.top + t.height / 2)));
+  });
+}));
+console.log('panel opened at mount starts', Math.round(grown), 'px from its trigger');
+if (!(grown < 60)) errors.push('a panel opened at mount did not grow from its trigger');
+// the canvas bar follows a theme change made by the page's own CSS while the island is at rest
+const recolour = await page.evaluate(async () => {
+  const cv = document.querySelector('.mm[aria-label="Canvas tools"] .mm-cv'); if (!cv) return 'dom renderer';
+  const red = () => { const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; for (let i = 0; i < d.length; i += 4) if (d[i + 3] === 255 && d[i] === 255 && !d[i + 1] && !d[i + 2]) return true; return false; };
+  const css = document.createElement('style'); css.textContent = 'html.lr-red .mm { --mm-bar: #f00 }'; document.head.append(css);
+  await new Promise(r => setTimeout(r, 1500));
+  document.documentElement.classList.add('lr-red'); await new Promise(r => setTimeout(r, 300));
+  const on = red(); document.documentElement.classList.remove('lr-red'); css.remove(); await new Promise(r => setTimeout(r, 300));
+  return on && !red() ? 'ok' : 'stale';
+});
+console.log('page CSS theme change at rest:', recolour);
+if (recolour === 'stale') errors.push('the canvas bar ignored a theme change from page CSS');
 console.log('values', JSON.stringify(await page.evaluate(() => ({ r2: islands.r2.values(), r3: islands.r3.values() }))));
 console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'no page errors');
 await browser.close();

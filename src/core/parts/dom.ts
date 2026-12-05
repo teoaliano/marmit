@@ -1,6 +1,6 @@
 /* What every control is built from: the control record the engine places on the bar, the context it talks back
    through, and the small DOM helpers the builders share. */
-import { icons } from '../icons';
+import * as I from '../icons';
 import type { IslandItemType, Option, OptionInput, Slot } from '../types';
 
 export interface Ctx {
@@ -48,6 +48,9 @@ export interface Ctl {
   panel?: PanelDef;
   trigger?: HTMLElement;
   pc?: HTMLElement;
+  /** a blob panel's heading flip (see detach.ts): attached and opening downward, its pills go to the far (bottom) edge,
+   *  leaving the near edge to the neck. Returns whether it changed. */
+  flip?(below: boolean): boolean;
   // placement, written by the engine
   x: number; y: number; angle: number; u: number;
   // search state
@@ -56,6 +59,10 @@ export interface Ctl {
 }
 
 export type Build = (c: Ctl, ctx: Ctx) => void;
+
+/** how far a panel's blob heading (28px pills) pokes out above the body: 20 outside, 8 inside, so with the 2px gap
+ *  under the heading the content sits the panel's 10px padding below the body's edge, like every other side */
+export const HEAD_OUT = 20;
 
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, attrs?: Record<string, string | number | boolean | undefined>, ...kids: (Node | string)[]) {
   const el = document.createElement(tag);
@@ -109,7 +116,7 @@ export const markTip = (el: HTMLElement, tip: unknown, name?: unknown) => {
   if (typeof tip === 'string' && tip) { el.dataset.mmTip = tip; if (typeof name === 'string' && name) el.dataset.mmTipLabel = name; else delete el.dataset.mmTipLabel; }
   else { delete el.dataset.mmTip; delete el.dataset.mmTipLabel; }
 };
-export const ic = (name: string) => { const s = h('span', 'mm-ic'); s.innerHTML = icons[name]; return s; };
+export const ic = (svg: string) => { const s = h('span', 'mm-ic'); s.innerHTML = svg; return s; };
 export const opt = (o: OptionInput): Option => typeof o === 'string' ? { value: o, label: o } : { ...o, label: o.label ?? o.value };
 
 let nodeIds = new WeakMap<object, number>(), nodeSeq = 0;
@@ -166,7 +173,7 @@ export function trigger(c: Ctl, ctx: Ctx, pillLabel?: () => string, glyph?: () =
     el.replaceChildren();
     if (usePill()) {
       if (c.cfg.icon || glyph) el.append(icon());
-      const chev = ic('chevron'); chev.className = 'mm-chev';
+      const chev = ic(I.chevron); chev.className = 'mm-chev';
       el.append(pillLabel ? pillLabel() : c.cfg.label, chev);
     } else el.append(icon());
   };

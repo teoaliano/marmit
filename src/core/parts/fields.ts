@@ -4,6 +4,7 @@
 import { clamp } from '../physics';
 import type { FieldAxis } from '../types';
 import { h, ic, type Build, type Ctl } from './dom';
+import * as I from '../icons';
 import { clickToType, decimals, scrub, snapGrid, stepKey, withUnit } from './num';
 
 export interface Lim { min: number; max: number; step: number }
@@ -35,7 +36,7 @@ const STEP_KEYS = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown'];
 
 export const fields: Build = (c, ctx) => {
   const el = h('div', 'mm-fields', { role: 'group' }), lab = h('span', 'mm-label'), list = h('div', 'mm-flds'),
-    link = h('button', 'mm-btn mm-fields-link', { type: 'button', 'aria-pressed': 'false', 'aria-label': 'Link axes' }, ic('link'));
+    link = h('button', 'mm-btn mm-fields-link', { type: 'button', 'aria-pressed': 'false', 'aria-label': 'Link axes' }, ic(I.link));
   el.append(lab, list, link); el.dataset.mmNodrag = '';
   c.el = el; c.follow = true; c.hasValue = true;
   let ax: Axis[] = [], cells: { box: HTMLElement; val: HTMLElement }[] = [], cleanups: (() => void)[] = [];

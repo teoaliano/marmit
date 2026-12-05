@@ -3,6 +3,7 @@
    duration, named presets you can save to, and copy / paste between transitions. The maths lives in transition-math. */
 import type { Transition, TransitionMode } from '../types';
 import { arrows, h, head, ic, segLit, trigger, type Build } from './dom';
+import * as I from '../icons';
 import { clickToType, decimals, scrub, snapGrid, stepKey, withUnit } from './num';
 import {
   DEFAULTS, MODES, MODE_LABEL, builtIns, durationOf, fit, intensity, keyNudge, matches, modeOf, nextCustomName, normalize,
@@ -153,13 +154,13 @@ export const transition: Build = (c, ctx) => {
       const root = h('div', 'mm-tr');
 
       /* ---- copy / paste ---- */
-      const copyB = h('button', 'mm-tr-act', { type: 'button', 'aria-label': 'Copy transition', title: 'Copy' }, ic('copy'));
+      const copyB = h('button', 'mm-tr-act', { type: 'button', 'aria-label': 'Copy transition', title: 'Copy' }, ic(I.copy));
       const pasteB = h('button', 'mm-tr-act', { type: 'button', 'aria-label': 'Paste transition', title: 'Paste' });
       const pasteIc = h('span', 'mm-ic');
       pasteIc.innerHTML = '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="2.8" width="8" height="9.7" rx="1.5"/><path d="M5.3 2.8V2a.6.6 0 0 1 .6-.6h2.2a.6.6 0 0 1 .6.6v.8M5.5 7h3M5.5 9.3h2"/></svg>';
       pasteB.append(pasteIc);
       const flash = (b: HTMLElement) => {
-        const prev = [...b.childNodes]; b.replaceChildren(ic('check')); b.classList.add('done');
+        const prev = [...b.childNodes]; b.replaceChildren(ic(I.check)); b.classList.add('done');
         setTimeout(() => { b.replaceChildren(...prev); b.classList.remove('done'); }, 1200);
       };
       copyB.addEventListener('click', () => { clip = { value: clone(val()), mode: mode() }; flash(copyB); peers.forEach(f => f()); });
@@ -338,7 +339,7 @@ export const transition: Build = (c, ctx) => {
 
       /* ---- presets ---- */
       const pHead = h('button', 'mm-row mm-tr-ph', { type: 'button', 'aria-expanded': 'false' });
-      const pName = h('span', 'mm-tr-meta'), pChev = ic('chevron'); pChev.className = 'mm-ic mm-tr-chev';
+      const pName = h('span', 'mm-tr-meta'), pChev = ic(I.chevron); pChev.className = 'mm-ic mm-tr-chev';
       pHead.append(h('span', 'mm-rl', {}, 'Presets'), pName, pChev);
       const pBody = h('div', 'mm-tr-pb'); pBody.hidden = true;
       const tabs = h('div', 'mm-seg mm-tr-seg mm-tr-tabs', { role: 'radiogroup', 'aria-label': 'Preset source' }), tabThumb = h('i', 'mm-seg-thumb', { 'aria-hidden': 'true' });
@@ -367,11 +368,11 @@ export const transition: Build = (c, ctx) => {
           const rows = tab === 'defaults' ? builtIns(m).map(p => ({ ...p, id: '' })) : cs.filter(p => p.mode === m);
           list.replaceChildren(...rows.map(p => {
             const pick = h('button', 'mm-tr-pick', { type: 'button', role: 'option', 'data-name': p.name, 'aria-selected': 'false' }, thumb(p.value), h('span', 'mm-rl', {}, p.name));
-            pick.append(Object.assign(ic('check'), { className: 'mm-ic mm-check' }));
+            pick.append(Object.assign(ic(I.check), { className: 'mm-ic mm-check' }));
             pick.addEventListener('click', () => set(pickPreset(val(), p.value, m)));
             const row = h('div', 'mm-tr-pi', {}, pick);
             if (p.id) {
-              const del = h('button', 'mm-tr-del', { type: 'button', 'aria-label': `Delete ${p.name}`, title: 'Delete' }, ic('trash'));
+              const del = h('button', 'mm-tr-del', { type: 'button', 'aria-label': `Delete ${p.name}`, title: 'Delete' }, ic(I.trash));
               del.addEventListener('click', () => { const i = cs.findIndex(x => x.id === p.id); if (i >= 0) { cs.splice(i, 1); saveCustoms(); } });
               row.append(del);
             }
