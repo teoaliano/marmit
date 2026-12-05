@@ -324,7 +324,19 @@
         const isl = Marmit.createIsland({ mode: 'inline', container: el('div'), items: [{ type: 'menu', id: 'm', label: 'View', trigger: 'pill', items: [{ label: 'Zoom in', icon: 'zoomIn', shortcut: '⌘+' }, 'separator', { label: 'Show grid', checked: true }] }] });
         isl.open('m');
         const pc = isl.el.querySelector('.mm-pc.on'), p = plate('bare'), win = el('div', 'mm-win in' + (min ? ' min' : '')); win.style.position = 'relative';
-        win.append(pc.cloneNode(true)); p.append(win); host.append(p); isl.destroy();
+        // the copy keeps the island's goo filter, and its heading pills are laid out once it's on the page (the island
+        // measured them while the title was hidden, since a title shows only in a window)
+        win.append(pc.cloneNode(true)); p.append(isl.el.querySelector(':scope > svg').cloneNode(true), win); host.append(p); isl.destroy();
+        const lay = () => {
+          const bg = win.querySelector('.mm-pc-bg');
+          if (!win.isConnected || !bg) return requestAnimationFrame(lay);
+          for (const [k, sel] of [['l', '.mm-ph-t'], ['r', '.mm-ph-r']]) {
+            const e = win.querySelector(sel), b = bg.querySelector(':scope > .' + k), on = !!e?.offsetWidth;
+            bg.classList.toggle('has-' + k, on); b.style.display = on ? '' : 'none';
+            if (on) Object.assign(b.style, { left: e.offsetLeft + 'px', top: e.offsetTop + 'px', width: e.offsetWidth + 'px', height: e.offsetHeight + 'px' });
+          }
+        };
+        requestAnimationFrame(lay);
       }
     },
     live: [{ type: 'button', label: 'Undo', icon: 'undo' }, { type: 'menu', id: 'view', label: 'View', trigger: 'pill', items: [{ label: 'Zoom in', icon: 'zoomIn', shortcut: '⌘+' }, 'separator', { label: 'Show grid', checked: true }] }, { type: 'color', id: 'fill', label: 'Fill', value: '#3B82F6' }] });
